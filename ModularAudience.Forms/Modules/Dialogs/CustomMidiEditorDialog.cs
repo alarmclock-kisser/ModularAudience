@@ -7,6 +7,7 @@ using ModularAudience.Forms.Helpers;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Windows.Forms;
 
 namespace ModularAudience.Forms.Modules.Dialogs
@@ -33,7 +34,31 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private const int DefaultLowestNote = 36; // C2
         private const int DefaultHighestNote = 84; // C6
         private const int MaximumHistoryDepth = 100;
+        private const double MinimumGridLineSpacingPixels = 5.0;
+        private const double MinimumBarLineSpacingPixels = 6.0;
+        private static readonly Color EditorBackgroundColor = Color.FromArgb(24, 24, 28);
+        private static readonly Color EditorGridColor = Color.FromArgb(48, 48, 56);
+        private static readonly Color EditorBeatColor = Color.FromArgb(64, 64, 74);
+        private static readonly Color EditorBarColor = Color.FromArgb(92, 92, 106);
         private static string lastMidiFolder = Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
+
+        private readonly Font editorFont = new("Segoe UI", 8f);
+        private readonly SolidBrush noteBrush = new(Color.DeepSkyBlue);
+        private readonly SolidBrush selectedNoteBrush = new(Color.FromArgb(245, 180, 95));
+        private readonly SolidBrush selectionFillBrush = new(Color.FromArgb(26, Color.DeepSkyBlue));
+        private readonly Pen selectionPen = new(Color.FromArgb(180, Color.DeepSkyBlue)) { DashStyle = DashStyle.Dash };
+        private readonly SolidBrush dragSelectionFillBrush = new(Color.FromArgb(45, Color.DeepSkyBlue));
+        private readonly Pen dragSelectionPen = new(Color.DeepSkyBlue) { DashStyle = DashStyle.Dash };
+        private readonly Pen rectangleSelectionPen = new(Color.White) { DashStyle = DashStyle.Dash };
+        private readonly SolidBrush ghostValidBrush = new(Color.FromArgb(155, Color.MediumAquamarine));
+        private readonly SolidBrush ghostInvalidBrush = new(Color.FromArgb(155, Color.IndianRed));
+        private readonly Pen ghostValidPen = new(Color.MediumAquamarine) { DashStyle = DashStyle.Dash };
+        private readonly Pen ghostInvalidPen = new(Color.IndianRed) { DashStyle = DashStyle.Dash };
+        private readonly Pen previewCaretPen = new(Color.Red, 2f);
+
+        private Bitmap? editorBackgroundCache;
+        private EditorBackgroundKey editorBackgroundCacheKey;
+        private int? lastPreviewCaretX;
 
         private readonly MidiSampleRenderCache sampleRenderCache = new();
         private readonly BreakbeatInstrumentSampleCache customInstrumentSampleCache = new();
@@ -123,6 +148,54 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 {
                     sample.Dispose();
                 }
+            }
+        }
+
+        private readonly record struct EditorBackgroundKey(
+            int Width,
+            int Height,
+            long ViewStartTick,
+            long ViewEndTick,
+            long EditorLengthTicks,
+            double PixelsPerTick,
+            int LowestNote,
+            int HighestNote,
+            long TicksPerBar,
+            long TicksPerQuarterNote,
+            double Bpm,
+            int Resolution);
+
+        private sealed class BufferedPictureBox : PictureBox
+        {
+            public BufferedPictureBox()
+            {
+                this.SetStyle(
+                    ControlStyles.AllPaintingInWmPaint
+                    | ControlStyles.OptimizedDoubleBuffer
+                    | ControlStyles.ResizeRedraw,
+                    true);
+            }
+        }
+
+        private sealed class ThrottledProgress(IProgress<double> inner, int minimumIntervalMilliseconds = 50) : IProgress<double>
+        {
+            private long lastReportTimestamp;
+            private double lastReportedValue = -1;
+
+            public void Report(double value)
+            {
+                value = Math.Clamp(value, 0.0, 1.0);
+                long now = Environment.TickCount64;
+                if (value < 1.0
+                    && (value <= this.lastReportedValue
+                        || now - this.lastReportTimestamp < minimumIntervalMilliseconds))
+                {
+                    return;
+                }
+
+                this.lastReportTimestamp = now;
+                this.lastReportedValue = value;
+                inner.Report(value);
             }
         }
 
@@ -1225,7 +1298,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
         {
             int lowest = this.LowestNote;
             int highest = Math.Max(lowest, this.HighestNote);
-            int noteCount = highest - lowest + 1;
+            int noteCount = Math.Max(1, highest - lowest + 1);
             int width = Math.Max(1, this.pictureBox_editor.ClientSize.Width - KeyLabelWidth);
             int height = this.PianoRollHeight;
             int pianoTop = TopMargin;
@@ -1234,30 +1307,20 @@ namespace ModularAudience.Forms.Modules.Dialogs
             long visibleStartTick = Math.Clamp(this.viewStartTick, 0, Math.Max(0, lengthTicks - this.GridTicks));
             long visibleLengthTicks = Math.Clamp(this.viewEndTick - this.viewStartTick, this.GridTicks, lengthTicks);
             long visibleEndTick = Math.Min(lengthTicks, visibleStartTick + visibleLengthTicks);
-
-            e.Graphics.SmoothingMode = SmoothingMode.HighQuality;
-            e.Graphics.Clear(Color.FromArgb(24, 24, 28));
-
-            using Pen gridPen = new(Color.FromArgb(48, 48, 56));
-            using Pen beatPen = new(Color.FromArgb(64, 64, 74));
-            using Pen barPen = new(Color.FromArgb(92, 92, 106));
-            using Font font = new("Segoe UI", 8f);
-            for (int note = lowest; note <= highest; note++)
+            Rectangle clip = e.ClipRectangle;
+            if (clip.Width <= 0 || clip.Height <= 0)
             {
-                float y = NoteToY(note, lowest, noteCount, height, pianoTop);
-                e.Graphics.DrawLine(note % 12 == 0 ? barPen : gridPen, KeyLabelWidth, y, KeyLabelWidth + width, y);
-                e.Graphics.DrawString(MidiNoteName(note), font, Brushes.Gainsboro, 2, y - 7);
+                return;
             }
 
-            long firstGridTick = visibleStartTick - visibleStartTick % this.GridTicks;
-            long ticksPerBar = Math.Max(1, this.midiFile.TicksPerBar);
-            long ticksPerQuarter = Math.Max(1, this.midiFile.TicksPerQuarterNote);
-            for (long tick = firstGridTick; tick <= visibleEndTick; tick += this.GridTicks)
-            {
-                float x = KeyLabelWidth + (float)((tick - visibleStartTick) * this.pixelsPerTick);
-                Pen pen = tick % ticksPerBar == 0 ? barPen : tick % ticksPerQuarter == 0 ? beatPen : gridPen;
-                e.Graphics.DrawLine(pen, x, pianoTop, x, pianoBottom);
-            }
+            // The keyboard, grid and ruler are static for a given view. Drawing them
+            // into a cached bitmap keeps mouse moves and the playback caret cheap.
+            Bitmap background = this.GetEditorBackground(
+                lowest, highest, visibleStartTick, visibleEndTick, width, height, pianoTop, pianoBottom);
+            e.Graphics.InterpolationMode = InterpolationMode.NearestNeighbor;
+            e.Graphics.PixelOffsetMode = PixelOffsetMode.Half;
+            e.Graphics.DrawImage(background, clip, clip, GraphicsUnit.Pixel);
+            e.Graphics.SmoothingMode = SmoothingMode.None;
 
             if (this.noteSelection is MidiSelection noteSelection)
             {
@@ -1273,15 +1336,12 @@ namespace ModularAudience.Forms.Modules.Dialogs
                     Math.Min(pianoBottom, bottom));
                 if (selectedBounds.Width > 0 && selectedBounds.Height > 0)
                 {
-                    using Brush selectionBrush = new SolidBrush(Color.FromArgb(26, Color.DeepSkyBlue));
-                    using Pen selectionPen = new(Color.FromArgb(180, Color.DeepSkyBlue)) { DashStyle = DashStyle.Dash };
-                    e.Graphics.FillRectangle(selectionBrush, selectedBounds);
-                    e.Graphics.DrawRectangle(selectionPen, selectedBounds.X, selectedBounds.Y, selectedBounds.Width, selectedBounds.Height);
+                    e.Graphics.FillRectangle(this.selectionFillBrush, selectedBounds);
+                    e.Graphics.DrawRectangle(this.selectionPen, selectedBounds.X, selectedBounds.Y, selectedBounds.Width, selectedBounds.Height);
                 }
             }
 
-            using Brush noteBrush = new SolidBrush(Color.DeepSkyBlue);
-            using Brush selectedNoteBrush = new SolidBrush(Color.FromArgb(245, 180, 95));
+            float noteHeight = Math.Max(3, height / (float)noteCount - 1);
             foreach (MidiNoteData note in this.Track.Notes)
             {
                 if (note.NoteNumber < lowest || note.NoteNumber > highest)
@@ -1299,37 +1359,42 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 long clippedEndTick = Math.Min(noteEndTick, visibleEndTick);
                 float x = KeyLabelWidth + (float)((clippedStartTick - visibleStartTick) * this.pixelsPerTick);
                 float noteWidth = Math.Max(2, (float)((clippedEndTick - clippedStartTick) * this.pixelsPerTick));
+                if (x > clip.Right || x + noteWidth < clip.Left)
+                {
+                    continue;
+                }
+
                 float y = NoteToY(note.NoteNumber, lowest, noteCount, height, pianoTop);
-                float noteHeight = Math.Max(3, height / (float)noteCount - 1);
-                Brush brush = this.IsNoteSelected(note) ? selectedNoteBrush : noteBrush;
-                e.Graphics.FillRectangle(brush, x, y, Math.Min(noteWidth, KeyLabelWidth + width - x), noteHeight);
+                if (y > clip.Bottom || y + noteHeight < clip.Top)
+                {
+                    continue;
+                }
+
+                e.Graphics.FillRectangle(
+                    this.IsNoteSelected(note) ? this.selectedNoteBrush : this.noteBrush,
+                    x,
+                    y,
+                    Math.Min(noteWidth, KeyLabelWidth + width - x),
+                    noteHeight);
             }
 
             if (this.selectionDragStart is Point selectionStart && this.selectionDragEnd is Point selectionEnd)
             {
                 Rectangle selectionRectangle = NormalizeRectangle(selectionStart, selectionEnd);
-                using Brush selectionBrush = new SolidBrush(Color.FromArgb(45, Color.DeepSkyBlue));
-                using Pen selectionPen = new(Color.DeepSkyBlue, 1f) { DashStyle = DashStyle.Dash };
-                e.Graphics.FillRectangle(selectionBrush, selectionRectangle);
-                e.Graphics.DrawRectangle(selectionPen, selectionRectangle);
+                e.Graphics.FillRectangle(this.dragSelectionFillBrush, selectionRectangle);
+                e.Graphics.DrawRectangle(this.dragSelectionPen, selectionRectangle);
             }
 
             if (this.rectangleSelectionStart is Point rectangleStart && this.rectangleSelectionEnd is Point rectangleEnd)
             {
                 Rectangle selectionRectangle = NormalizeRectangle(rectangleStart, rectangleEnd);
-                using Pen selectionPen = new(Color.White, 1f) { DashStyle = DashStyle.Dash };
-                e.Graphics.DrawRectangle(selectionPen, selectionRectangle);
+                e.Graphics.DrawRectangle(this.rectangleSelectionPen, selectionRectangle);
             }
 
             if (this.ghostPreviewActive)
             {
-                using Brush ghostBrush = new SolidBrush(this.ghostPreviewValid
-                    ? Color.FromArgb(155, Color.MediumAquamarine)
-                    : Color.FromArgb(155, Color.IndianRed));
-                using Pen ghostPen = new(this.ghostPreviewValid ? Color.MediumAquamarine : Color.IndianRed)
-                {
-                    DashStyle = DashStyle.Dash
-                };
+                Brush ghostBrush = this.ghostPreviewValid ? this.ghostValidBrush : this.ghostInvalidBrush;
+                Pen ghostPen = this.ghostPreviewValid ? this.ghostValidPen : this.ghostInvalidPen;
                 foreach (MidiNoteData note in this.GetGhostNotesAtPointer())
                 {
                     if (note.NoteNumber < lowest || note.NoteNumber > highest)
@@ -1345,29 +1410,197 @@ namespace ModularAudience.Forms.Modules.Dialogs
 
                     float x = KeyLabelWidth + (float)((Math.Max(note.StartTick, visibleStartTick) - visibleStartTick) * this.pixelsPerTick);
                     float noteWidth = Math.Max(2, (float)((Math.Min(endTick, visibleEndTick) - Math.Max(note.StartTick, visibleStartTick)) * this.pixelsPerTick));
+                    if (x > clip.Right || x + noteWidth < clip.Left)
+                    {
+                        continue;
+                    }
+
                     float y = NoteToY(note.NoteNumber, lowest, noteCount, height, pianoTop);
-                    float noteHeight = Math.Max(3, height / (float)noteCount - 1);
+                    if (y > clip.Bottom || y + noteHeight < clip.Top)
+                    {
+                        continue;
+                    }
+
                     RectangleF rect = new(x, y, Math.Min(noteWidth, KeyLabelWidth + width - x), noteHeight);
                     e.Graphics.FillRectangle(ghostBrush, rect);
                     e.Graphics.DrawRectangle(ghostPen, rect.X, rect.Y, rect.Width, rect.Height);
                 }
             }
 
-            if (this.previewCaretVisible && this.previewAudio?.PlayerPlaying == true && this.previewAudio.Duration > TimeSpan.Zero)
+            if (this.GetPreviewCaretX() is int caretX && caretX >= clip.Left - 2 && caretX <= clip.Right + 2)
             {
-                double secondsPerTick = 60.0 / Math.Max(1.0, this.Bpm) / Math.Max(1, this.midiFile.TicksPerQuarterNote);
-                long previewTick = this.previewStartTick
-                    + (long)Math.Round(this.previewAudio.CurrentTime.TotalSeconds / secondsPerTick);
-                previewTick = Math.Clamp(previewTick, 0, Math.Max(this.GridTicks, this.Track.LengthTicks));
-                float caretX = KeyLabelWidth + (float)((previewTick - visibleStartTick) * this.pixelsPerTick);
-                if (caretX >= KeyLabelWidth && caretX <= KeyLabelWidth + width)
-                {
-                    using Pen caretPen = new(Color.Red, 2f);
-                    e.Graphics.DrawLine(caretPen, caretX, pianoTop, caretX, pianoBottom);
-                }
+                e.Graphics.DrawLine(this.previewCaretPen, caretX, pianoTop, caretX, pianoBottom);
+            }
+        }
+
+        private Bitmap GetEditorBackground(
+            int lowest,
+            int highest,
+            long visibleStartTick,
+            long visibleEndTick,
+            int width,
+            int height,
+            int pianoTop,
+            int pianoBottom)
+        {
+            int bitmapWidth = Math.Max(1, this.pictureBox_editor.ClientSize.Width);
+            int bitmapHeight = Math.Max(1, this.pictureBox_editor.ClientSize.Height);
+            EditorBackgroundKey key = new(
+                bitmapWidth,
+                bitmapHeight,
+                visibleStartTick,
+                visibleEndTick,
+                this.editorLengthTicks,
+                this.pixelsPerTick,
+                lowest,
+                highest,
+                this.midiFile.TicksPerBar,
+                this.midiFile.TicksPerQuarterNote,
+                this.Bpm,
+                this.Resolution);
+            if (this.editorBackgroundCache is Bitmap cached && this.editorBackgroundCacheKey == key)
+            {
+                return cached;
             }
 
-            this.DrawRulerLabels(e.Graphics, visibleStartTick, visibleEndTick, width, pianoBottom);
+            Bitmap bitmap = new(bitmapWidth, bitmapHeight, PixelFormat.Format32bppPArgb);
+            try
+            {
+                using Graphics graphics = Graphics.FromImage(bitmap);
+                graphics.SmoothingMode = SmoothingMode.None;
+                graphics.PixelOffsetMode = PixelOffsetMode.Half;
+                graphics.Clear(EditorBackgroundColor);
+
+                int noteCount = Math.Max(1, highest - lowest + 1);
+                using Pen gridPen = new(EditorGridColor);
+                using Pen beatPen = new(EditorBeatColor);
+                using Pen barPen = new(EditorBarColor);
+                for (int note = lowest; note <= highest; note++)
+                {
+                    float y = NoteToY(note, lowest, noteCount, height, pianoTop);
+                    graphics.DrawLine(note % 12 == 0 ? barPen : gridPen, KeyLabelWidth, y, KeyLabelWidth + width, y);
+                    TextRenderer.DrawText(
+                        graphics,
+                        MidiNoteName(note),
+                        this.editorFont,
+                        new Point(2, (int)Math.Round(y) - 7),
+                        Color.Gainsboro,
+                        TextFormatFlags.NoPadding);
+                }
+
+                this.DrawVerticalGridLines(
+                    graphics,
+                    visibleStartTick,
+                    visibleEndTick,
+                    width,
+                    pianoTop,
+                    pianoBottom,
+                    gridPen,
+                    beatPen,
+                    barPen);
+                this.DrawRulerLabels(graphics, visibleStartTick, visibleEndTick, width, pianoBottom);
+
+                this.editorBackgroundCache?.Dispose();
+                this.editorBackgroundCache = bitmap;
+                this.editorBackgroundCacheKey = key;
+                return bitmap;
+            }
+            catch
+            {
+                bitmap.Dispose();
+                throw;
+            }
+        }
+
+        private void DrawVerticalGridLines(
+            Graphics graphics,
+            long visibleStartTick,
+            long visibleEndTick,
+            int width,
+            int pianoTop,
+            int pianoBottom,
+            Pen gridPen,
+            Pen beatPen,
+            Pen barPen)
+        {
+            long ticksPerBar = Math.Max(1, this.midiFile.TicksPerBar);
+            long ticksPerQuarter = Math.Max(1, this.midiFile.TicksPerQuarterNote);
+            this.DrawTickGridLines(
+                graphics,
+                visibleStartTick,
+                visibleEndTick,
+                width,
+                pianoTop,
+                pianoBottom,
+                this.GridTicks,
+                gridPen,
+                MinimumGridLineSpacingPixels);
+            if (ticksPerQuarter != this.GridTicks)
+            {
+                this.DrawTickGridLines(
+                    graphics,
+                    visibleStartTick,
+                    visibleEndTick,
+                    width,
+                    pianoTop,
+                    pianoBottom,
+                    ticksPerQuarter,
+                    beatPen,
+                    MinimumGridLineSpacingPixels);
+            }
+
+            if (ticksPerBar != ticksPerQuarter)
+            {
+                this.DrawTickGridLines(
+                    graphics,
+                    visibleStartTick,
+                    visibleEndTick,
+                    width,
+                    pianoTop,
+                    pianoBottom,
+                    ticksPerBar,
+                    barPen,
+                    MinimumBarLineSpacingPixels);
+            }
+        }
+
+        private void DrawTickGridLines(
+            Graphics graphics,
+            long visibleStartTick,
+            long visibleEndTick,
+            int width,
+            int pianoTop,
+            int pianoBottom,
+            long intervalTicks,
+            Pen pen,
+            double minimumSpacingPixels)
+        {
+            if (intervalTicks <= 0 || this.pixelsPerTick <= 0)
+            {
+                return;
+            }
+
+            long stride = GetGridLineStride(intervalTicks * this.pixelsPerTick, minimumSpacingPixels);
+            long step = intervalTicks > long.MaxValue / stride ? long.MaxValue : intervalTicks * stride;
+            if (step <= 0)
+            {
+                return;
+            }
+
+            long firstTick = visibleStartTick - visibleStartTick % step;
+            for (long tick = firstTick; tick <= visibleEndTick; tick += step)
+            {
+                float x = KeyLabelWidth + (float)((tick - visibleStartTick) * this.pixelsPerTick);
+                if (x >= KeyLabelWidth && x <= KeyLabelWidth + width)
+                {
+                    graphics.DrawLine(pen, x, pianoTop, x, pianoBottom);
+                }
+
+                if (tick > long.MaxValue - step)
+                {
+                    break;
+                }
+            }
         }
 
         private void DrawRulerLabels(Graphics graphics, long visibleStartTick, long visibleEndTick, int width, int pianoBottom)
@@ -1451,7 +1684,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 leftEdge,
                 Math.Max(leftEdge, rightEdge - labelWidth));
             Rectangle bounds = new(left, top + Math.Max(0, (height - labelHeight) / 2), labelWidth, labelHeight);
-            using Brush background = new SolidBrush(Color.FromArgb(24, 24, 28));
+            using Brush background = new SolidBrush(EditorBackgroundColor);
             graphics.FillRectangle(background, bounds);
             TextRenderer.DrawText(
                 graphics,
@@ -1473,6 +1706,28 @@ namespace ModularAudience.Forms.Modules.Dialogs
             while (pixelsPerBar * stride < MinimumBarLabelSpacing && stride < 1 << 20)
             {
                 stride *= 2;
+            }
+
+            return stride;
+        }
+
+        /// <summary>
+        /// Returns how many grid intervals to skip so that lines stay at least
+        /// <paramref name="minimumSpacingPixels"/> apart. Zoomed-out arrangements otherwise
+        /// try to draw thousands of sub-pixel lines per paint.
+        /// </summary>
+        internal static long GetGridLineStride(double pixelsPerInterval, double minimumSpacingPixels)
+        {
+            if (!double.IsFinite(pixelsPerInterval) || pixelsPerInterval <= 0
+                || !double.IsFinite(minimumSpacingPixels) || minimumSpacingPixels <= 0)
+            {
+                return 1;
+            }
+
+            long stride = 1;
+            while (pixelsPerInterval * stride < minimumSpacingPixels && stride < 1L << 30)
+            {
+                stride <<= 1;
             }
 
             return stride;
@@ -2209,6 +2464,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
             long clampedStart = Math.Clamp(startTick, 0, Math.Max(0, totalLength - visibleLength));
             this.viewStartTick = clampedStart;
             this.viewEndTick = clampedStart + visibleLength;
+            this.lastPreviewCaretX = null;
         }
 
         private void hScrollBar_editor_Scroll(object? sender, ScrollEventArgs e)
@@ -2467,16 +2723,22 @@ namespace ModularAudience.Forms.Modules.Dialogs
             MidiRenderOptions? renderOptions = null)
         {
             MidiRenderOptions options = renderOptions ?? this.CaptureRenderOptions();
+            IProgress<double>? throttledProgress = progress is null ? null : new ThrottledProgress(progress);
             if (options.CustomSynthSettings is InstrumentSynthSettings customSynth)
             {
-                Task<AudioObj> customRender = RenderCustomSynthMidiAsync(
-                    midi,
-                    trackIndex,
-                    customSynth,
-                    options.Bpm,
-                    options.PitchFrequency,
-                    cancellationToken,
-                    progress);
+                // Run the complete custom-synth render on the thread pool. Awaiting the
+                // per-note cache directly from the UI thread used to resume the mixing
+                // loop on the UI context whenever a note was already cached.
+                Task<AudioObj> customRender = Task.Run(
+                    () => this.RenderCustomSynthMidiAsync(
+                        midi,
+                        trackIndex,
+                        customSynth,
+                        options.Bpm,
+                        options.PitchFrequency,
+                        cancellationToken,
+                        throttledProgress),
+                    cancellationToken);
                 this.activeRenders.Add(customRender);
                 try
                 {
@@ -2501,7 +2763,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
                     cancellationToken: cancellationToken,
                     pitchFrequency: options.PitchFrequency,
                     previewQuality: previewQuality,
-                    progress: progress,
+                    progress: throttledProgress,
                     renderQuality: quality,
                     sampleCache: this.sampleRenderCache,
                     customCollection: collection.Samples),
@@ -2627,36 +2889,85 @@ namespace ModularAudience.Forms.Modules.Dialogs
             int frameCount = (int)framesLong;
             float[] output = new float[checked(frameCount * channels)];
             MidiNoteData[] notes = track.Notes.OrderBy(note => note.StartTick).ToArray();
-            for (int index = 0; index < notes.Length; index++)
+            AudioObj?[] renderedNotes = new AudioObj?[notes.Length];
+            int maxParallelism = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+            long lastProgressTimestamp = 0;
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                MidiNoteData note = notes[index];
-                InstrumentSynthSettings noteSettings = BreakbeatPatternInstrumentRenderer.CreateSettingsForMidiNote(
-                    baseSettings,
-                    note.NoteNumber,
-                    Math.Max(1, note.DurationTicks),
-                    midi.TicksPerQuarterNote,
-                    bpm,
-                    pitchFrequency);
-                using AudioObj renderedNote = await this.customInstrumentSampleCache
-                    .GetOrRenderAsync(noteSettings, cancellationToken);
-
-                int startFrame = (int)Math.Clamp(Math.Round(note.StartTick * secondsPerTick * sampleRate), 0, frameCount);
-                int noteFrames = Math.Min(renderedNote.Data.Length / channels, frameCount - startFrame);
-                float velocity = Math.Clamp(note.Velocity / 127f, 0f, 1f);
-                int sampleCount = noteFrames * channels;
-                int outputOffset = startFrame * channels;
-                for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
+                // Render note samples in small parallel batches, then mix them
+                // sequentially into the shared output buffer. This keeps the CPU busy
+                // without ever touching shared audio memory from multiple threads.
+                for (int batchStart = 0; batchStart < notes.Length; batchStart += maxParallelism)
                 {
-                    if ((sampleIndex & 0x3fff) == 0)
+                    cancellationToken.ThrowIfCancellationRequested();
+                    int batchEnd = Math.Min(notes.Length, batchStart + maxParallelism);
+                    await Parallel.ForEachAsync(
+                        Enumerable.Range(batchStart, batchEnd - batchStart),
+                        new ParallelOptions
+                        {
+                            CancellationToken = cancellationToken,
+                            MaxDegreeOfParallelism = maxParallelism
+                        },
+                        async (index, token) =>
+                        {
+                            MidiNoteData note = notes[index];
+                            InstrumentSynthSettings noteSettings = BreakbeatPatternInstrumentRenderer.CreateSettingsForMidiNote(
+                                baseSettings,
+                                note.NoteNumber,
+                                Math.Max(1, note.DurationTicks),
+                                midi.TicksPerQuarterNote,
+                                bpm,
+                                pitchFrequency);
+                            renderedNotes[index] = await this.customInstrumentSampleCache
+                                .GetOrRenderAsync(noteSettings, token)
+                                .ConfigureAwait(false);
+                        }).ConfigureAwait(false);
+
+                    for (int index = batchStart; index < batchEnd; index++)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
+                        AudioObj? renderedNote = renderedNotes[index];
+                        renderedNotes[index] = null;
+                        if (renderedNote is null)
+                        {
+                            continue;
+                        }
+
+                        using (renderedNote)
+                        {
+                            MidiNoteData note = notes[index];
+                            int startFrame = (int)Math.Clamp(Math.Round(note.StartTick * secondsPerTick * sampleRate), 0, frameCount);
+                            int noteFrames = Math.Min(renderedNote.Data.Length / channels, frameCount - startFrame);
+                            float velocity = Math.Clamp(note.Velocity / 127f, 0f, 1f);
+                            int sampleCount = noteFrames * channels;
+                            int outputOffset = startFrame * channels;
+                            for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++)
+                            {
+                                if ((sampleIndex & 0x3fff) == 0)
+                                {
+                                    cancellationToken.ThrowIfCancellationRequested();
+                                }
+
+                                output[outputOffset + sampleIndex] += renderedNote.Data[sampleIndex] * velocity;
+                            }
+                        }
+
+                        long now = Environment.TickCount64;
+                        if (progress is not null
+                            && (index + 1 == notes.Length || now - lastProgressTimestamp >= 50))
+                        {
+                            progress.Report((index + 1) / (double)Math.Max(1, notes.Length));
+                            lastProgressTimestamp = now;
+                        }
                     }
-
-                    output[outputOffset + sampleIndex] += renderedNote.Data[sampleIndex] * velocity;
                 }
-
-                progress?.Report((index + 1) / (double)Math.Max(1, notes.Length));
+            }
+            finally
+            {
+                foreach (AudioObj? renderedNote in renderedNotes)
+                {
+                    renderedNote?.Dispose();
+                }
             }
 
             float peak = output.Length == 0 ? 0 : output.Max(value => Math.Abs(value));
@@ -2758,7 +3069,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 MidiFileData midi = this.CreateOutputMidi();
                 MidiTrackData track = midi.Tracks[0];
                 long playbackStartTick = Math.Clamp(startTick, 0, Math.Max(0, track.LengthTicks));
-                MidiFileData previewMidi = CreateMidiPreviewFromTick(midi, track.Index, playbackStartTick);
+                MidiFileData previewMidi = await Task.Run(
+                    () => CreateMidiPreviewFromTick(midi, track.Index, playbackStartTick));
                 if (previewMidi.Tracks[0].Notes.Count == 0)
                 {
                     await this.StopPlaybackAsync();
@@ -2894,15 +3206,71 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.previewAudio = null;
             this.previewCaretVisible = false;
             this.previewStartTick = 0;
+            this.lastPreviewCaretX = null;
             this.pictureBox_editor.Invalidate();
         }
 
         private void timer_previewCaret_Tick(object? sender, EventArgs e)
         {
-            if (!this.IsDisposed)
+            if (this.IsDisposed)
             {
-                this.pictureBox_editor.Invalidate();
+                return;
             }
+
+            int? caretX = this.GetPreviewCaretX();
+            if (caretX == this.lastPreviewCaretX)
+            {
+                return;
+            }
+
+            if (this.lastPreviewCaretX is int previousX)
+            {
+                this.InvalidateCaretStrip(previousX);
+            }
+
+            this.lastPreviewCaretX = caretX;
+            if (caretX is int currentX)
+            {
+                this.InvalidateCaretStrip(currentX);
+            }
+        }
+
+        private int? GetPreviewCaretX()
+        {
+            if (!this.previewCaretVisible
+                || this.previewAudio?.PlayerPlaying != true
+                || this.previewAudio.Duration <= TimeSpan.Zero)
+            {
+                return null;
+            }
+
+            double secondsPerTick = 60.0 / Math.Max(1.0, this.Bpm) / Math.Max(1, this.midiFile.TicksPerQuarterNote);
+            long previewTick = this.previewStartTick
+                + (long)Math.Round(this.previewAudio.CurrentTime.TotalSeconds / secondsPerTick);
+            previewTick = Math.Clamp(previewTick, 0, Math.Max(this.GridTicks, this.Track.LengthTicks));
+            int width = Math.Max(1, this.pictureBox_editor.ClientSize.Width - KeyLabelWidth);
+            float caretX = KeyLabelWidth + (float)((previewTick - this.viewStartTick) * this.pixelsPerTick);
+            if (caretX < KeyLabelWidth || caretX > KeyLabelWidth + width)
+            {
+                return null;
+            }
+
+            return (int)Math.Round(caretX);
+        }
+
+        private void InvalidateCaretStrip(int caretX)
+        {
+            int editorWidth = this.pictureBox_editor.ClientSize.Width;
+            if (caretX < KeyLabelWidth || caretX > editorWidth)
+            {
+                return;
+            }
+
+            this.pictureBox_editor.Invalidate(new Rectangle(
+                caretX - 2,
+                TopMargin - 1,
+                5,
+                this.PianoRollHeight + 2));
         }
 
         private async void button_generate_Click(object? sender, EventArgs e)
@@ -3663,12 +4031,13 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.ResetTrackView();
         }
 
-        private void button_import_Click(object? sender, EventArgs e)
+        private async void button_import_Click(object? sender, EventArgs e)
         {
             string initialDirectory = Directory.Exists(lastMidiFolder)
                 ? lastMidiFolder
                 : Environment.GetFolderPath(Environment.SpecialFolder.MyMusic);
-            using OpenFileDialog dialog = new()
+            string fileName;
+            using (OpenFileDialog dialog = new()
             {
                 Title = "Import MIDI File",
                 InitialDirectory = initialDirectory,
@@ -3677,22 +4046,45 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 CheckFileExists = true,
                 Multiselect = false,
                 RestoreDirectory = true
-            };
-
-            if (dialog.ShowDialog(this) != DialogResult.OK)
+            })
             {
-                return;
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+
+                fileName = dialog.FileName;
             }
 
-            lastMidiFolder = Path.GetDirectoryName(dialog.FileName) ?? lastMidiFolder;
+            lastMidiFolder = Path.GetDirectoryName(fileName) ?? lastMidiFolder;
+            this.button_import.Enabled = false;
+            this.UseWaitCursor = true;
             try
             {
-                this.ApplyMidiFile(MidiFileData.Load(dialog.FileName));
+                // Parsing large MIDI files must not block the UI thread.
+                MidiFileData loaded = await Task.Run(() => MidiFileData.Load(fileName));
+                if (this.closing || this.IsDisposed)
+                {
+                    return;
+                }
+
+                this.ApplyMidiFile(loaded);
             }
             catch (Exception ex)
             {
                 LogManager.Log($"Custom MIDI import failed: {ex}");
-                WindowMainStaticHelpers.ShowErrorWithCopyButton(this, "MIDI import failed", ex);
+                if (!this.IsDisposed && !this.closing)
+                {
+                    WindowMainStaticHelpers.ShowErrorWithCopyButton(this, "MIDI import failed", ex);
+                }
+            }
+            finally
+            {
+                this.UseWaitCursor = false;
+                if (!this.IsDisposed)
+                {
+                    this.button_import.Enabled = true;
+                }
             }
         }
 
@@ -3875,6 +4267,21 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.recordingCts?.Dispose();
             this.recordingCapture?.Dispose();
             this.customSample?.Dispose();
+            this.editorBackgroundCache?.Dispose();
+            this.editorBackgroundCache = null;
+            this.editorFont.Dispose();
+            this.noteBrush.Dispose();
+            this.selectedNoteBrush.Dispose();
+            this.selectionFillBrush.Dispose();
+            this.selectionPen.Dispose();
+            this.dragSelectionFillBrush.Dispose();
+            this.dragSelectionPen.Dispose();
+            this.rectangleSelectionPen.Dispose();
+            this.ghostValidBrush.Dispose();
+            this.ghostInvalidBrush.Dispose();
+            this.ghostValidPen.Dispose();
+            this.ghostInvalidPen.Dispose();
+            this.previewCaretPen.Dispose();
             this.sampleRenderCache.Dispose();
             this.customInstrumentSampleCache.Dispose();
             this.DeleteRecordingFile();

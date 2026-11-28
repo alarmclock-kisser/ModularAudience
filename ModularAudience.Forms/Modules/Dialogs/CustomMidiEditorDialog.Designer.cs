@@ -47,7 +47,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.domainUpDown_minKey = new DomainUpDown();
             this.label_maxKey = new Label();
             this.domainUpDown_maxKey = new DomainUpDown();
-            this.pictureBox_editor = new PictureBox();
+            this.pictureBox_editor = new BufferedPictureBox();
             this.panel_bottom = new Panel();
             this.hScrollBar_editor = new HScrollBar();
             this.panel_actions = new Panel();

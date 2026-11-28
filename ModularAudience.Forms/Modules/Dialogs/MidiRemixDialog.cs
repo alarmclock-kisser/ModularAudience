@@ -27,6 +27,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.numericUpDown_minLength.Value = defaults.PatternMinLength;
             this.numericUpDown_maxLength.Value = defaults.PatternMaxLength;
             this.numericUpDown_poolSize.Value = defaults.DerivedPatternsPoolSize;
+            this.numericUpDown_evolution.Value = (decimal)defaults.EvolutionRate;
+            this.numericUpDown_targetBars.Value = defaults.TargetBars;
         }
 
         public MidiRemixSettings Settings { get; private set; } = new();
@@ -52,7 +54,9 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 PatternRearrangementFactor = (float)this.numericUpDown_rearrangement.Value,
                 PatternMinLength = (int)this.numericUpDown_minLength.Value,
                 PatternMaxLength = (int)this.numericUpDown_maxLength.Value,
-                DerivedPatternsPoolSize = (int)this.numericUpDown_poolSize.Value
+                DerivedPatternsPoolSize = (int)this.numericUpDown_poolSize.Value,
+                EvolutionRate = (float)this.numericUpDown_evolution.Value,
+                TargetBars = (int)this.numericUpDown_targetBars.Value
             };
         }
     }

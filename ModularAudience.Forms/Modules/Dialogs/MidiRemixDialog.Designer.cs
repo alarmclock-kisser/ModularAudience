@@ -21,6 +21,10 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private NumericUpDown numericUpDown_maxLength;
         private Label label_poolSize;
         private NumericUpDown numericUpDown_poolSize;
+        private Label label_evolution;
+        private NumericUpDown numericUpDown_evolution;
+        private Label label_targetBars;
+        private NumericUpDown numericUpDown_targetBars;
         private Button button_ok;
         private Button button_cancel;
 
@@ -51,6 +55,10 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.numericUpDown_maxLength = CreateIntegerControl();
             this.label_poolSize = new Label();
             this.numericUpDown_poolSize = CreateIntegerControl();
+            this.label_evolution = new Label();
+            this.numericUpDown_evolution = CreateDecimalControl();
+            this.label_targetBars = new Label();
+            this.numericUpDown_targetBars = CreateIntegerControl();
             this.button_ok = new Button();
             this.button_cancel = new Button();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_denoise).BeginInit();
@@ -61,9 +69,11 @@ namespace ModularAudience.Forms.Modules.Dialogs
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_minLength).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_maxLength).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_poolSize).BeginInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_evolution).BeginInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_targetBars).BeginInit();
             this.SuspendLayout();
-            Label[] labels = [this.label_track, this.label_denoise, this.label_frequency, this.label_tempo, this.label_derivation, this.label_rearrangement, this.label_minLength, this.label_maxLength, this.label_poolSize];
-            string[] texts = ["Track ID", "Denoise factor", "Frequency shift", "Tempo shift", "Pattern derivation", "Pattern rearrangement", "Pattern minimum length", "Pattern maximum length", "Derived pattern pool size"];
+            Label[] labels = [this.label_track, this.label_denoise, this.label_frequency, this.label_tempo, this.label_derivation, this.label_rearrangement, this.label_minLength, this.label_maxLength, this.label_poolSize, this.label_evolution, this.label_targetBars];
+            string[] texts = ["Track ID", "Denoise factor", "Frequency shift", "Tempo shift", "Pattern derivation", "Pattern rearrangement", "Pattern minimum length", "Pattern maximum length", "Derived pattern pool size", "Evolution rate (0-4)", "Target bars (0 = source)"];
             for (int i = 0; i < labels.Length; i++)
             {
                 labels[i].AutoSize = true;
@@ -73,10 +83,11 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.comboBox_track.DropDownStyle = ComboBoxStyle.DropDownList;
             this.comboBox_track.Location = new Point(210, 12);
             this.comboBox_track.Size = new Size(170, 23);
-            NumericUpDown[] decimals = [this.numericUpDown_denoise, this.numericUpDown_frequency, this.numericUpDown_tempo, this.numericUpDown_derivation, this.numericUpDown_rearrangement];
+            NumericUpDown[] decimals = [this.numericUpDown_denoise, this.numericUpDown_frequency, this.numericUpDown_tempo, this.numericUpDown_derivation, this.numericUpDown_rearrangement, this.numericUpDown_evolution];
+            int[] decimalRows = [1, 2, 3, 4, 5, 9];
             for (int i = 0; i < decimals.Length; i++)
             {
-                decimals[i].Location = new Point(210, 46 + i * 34);
+                decimals[i].Location = new Point(210, 12 + decimalRows[i] * 34);
                 decimals[i].Size = new Size(90, 23);
                 decimals[i].DecimalPlaces = 2;
                 decimals[i].Increment = 0.05M;
@@ -86,18 +97,22 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.numericUpDown_denoise.Minimum = 0; this.numericUpDown_denoise.Maximum = 1;
             this.numericUpDown_derivation.Minimum = 0; this.numericUpDown_derivation.Maximum = 1;
             this.numericUpDown_rearrangement.Minimum = 0; this.numericUpDown_rearrangement.Maximum = 1;
-            NumericUpDown[] integers = [this.numericUpDown_minLength, this.numericUpDown_maxLength, this.numericUpDown_poolSize];
+            this.numericUpDown_evolution.Minimum = 0; this.numericUpDown_evolution.Maximum = (decimal)ModularAudience.Generators.MidiEvolution.MaximumRate;
+            NumericUpDown[] integers = [this.numericUpDown_minLength, this.numericUpDown_maxLength, this.numericUpDown_poolSize, this.numericUpDown_targetBars];
+            int[] integerRows = [6, 7, 8, 10];
             for (int i = 0; i < integers.Length; i++)
             {
-                integers[i].Location = new Point(210, 216 + i * 34);
+                integers[i].Location = new Point(210, 12 + integerRows[i] * 34);
                 integers[i].Size = new Size(90, 23);
                 integers[i].Minimum = 1;
                 integers[i].Maximum = 256;
             }
-            this.button_ok.Text = "OK"; this.button_ok.DialogResult = DialogResult.OK; this.button_ok.Location = new Point(224, 332); this.button_ok.Click += this.button_ok_Click;
-            this.button_cancel.Text = "Cancel"; this.button_cancel.DialogResult = DialogResult.Cancel; this.button_cancel.Location = new Point(305, 332);
+            this.numericUpDown_targetBars.Minimum = 0;
+            this.numericUpDown_targetBars.Maximum = 1024;
+            this.button_ok.Text = "OK"; this.button_ok.DialogResult = DialogResult.OK; this.button_ok.Location = new Point(224, 390); this.button_ok.Click += this.button_ok_Click;
+            this.button_cancel.Text = "Cancel"; this.button_cancel.DialogResult = DialogResult.Cancel; this.button_cancel.Location = new Point(305, 390);
             this.AcceptButton = this.button_ok; this.CancelButton = this.button_cancel;
-            this.ClientSize = new Size(400, 375);
+            this.ClientSize = new Size(400, 435);
             this.Controls.AddRange([.. labels, this.comboBox_track, .. decimals, .. integers, this.button_ok, this.button_cancel]);
             this.Text = "MIDI Remix Settings";
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_denoise).EndInit();
@@ -108,6 +123,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_minLength).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_maxLength).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_poolSize).EndInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_evolution).EndInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_targetBars).EndInit();
             this.ResumeLayout(false); this.PerformLayout();
         }
 

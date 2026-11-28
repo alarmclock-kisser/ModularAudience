@@ -74,8 +74,28 @@ namespace ModularAudience.Generators
                 progress?.Report(0.0);
                 builder(tracks, settings, random, progress, cancellationToken);
                 ApplyIntensity(tracks, settings.Intensity);
+                if (settings.EvolutionRate > 0.0)
+                {
+                    long barTicks = BarTicks(settings);
+                    MidiEvolution.Apply(
+                        tracks,
+                        settings.EvolutionRate,
+                        settings.NumberOfBars * barTicks,
+                        barTicks,
+                        ((settings.KeySignature % 12) + 12) % 12,
+                        random,
+                        cancellationToken);
+                }
+
                 progress?.Report(1.0);
-                return MidiFileData.CreateGenerated(tracks, settings.TicksPerQuarterNote, settings.Tempo, settings.FilePath, settings.PitchFrequency);
+                return MidiFileData.CreateGenerated(
+                    tracks,
+                    settings.TicksPerQuarterNote,
+                    settings.Tempo,
+                    settings.FilePath,
+                    settings.PitchFrequency,
+                    settings.TimeSignatureNumerator,
+                    settings.TimeSignatureDenominator);
             }, cancellationToken);
         }
 
@@ -159,6 +179,13 @@ namespace ModularAudience.Generators
             if (!double.IsFinite(settings.Intensity) || settings.Intensity < 0.0 || settings.Intensity > 100.0)
             {
                 throw new ArgumentOutOfRangeException(nameof(settings.Intensity));
+            }
+
+            if (!double.IsFinite(settings.EvolutionRate)
+                || settings.EvolutionRate < 0.0
+                || settings.EvolutionRate > MidiEvolution.MaximumRate)
+            {
+                throw new ArgumentOutOfRangeException(nameof(settings.EvolutionRate));
             }
         }
 
@@ -435,6 +462,13 @@ namespace ModularAudience.Generators
     {
         public double Tempo { get; set; } = 120.0;
         public double Intensity { get; set; } = 100.0;
+
+        /// <summary>
+        /// Controls how strongly the generated material evolves from start to
+        /// finish. 0 keeps the static pattern; higher values (up to 4) make the
+        /// later bars change faster.
+        /// </summary>
+        public double EvolutionRate { get; set; } = 0.0;
         public int TicksPerQuarterNote { get; set; } = 960;
         public int TimeSignatureNumerator { get; set; } = 4;
         public int TimeSignatureDenominator { get; set; } = 4;

@@ -101,6 +101,17 @@ public sealed class CustomMidiEditorDialogTests
         Assert.AreEqual("62:05", CustomMidiEditorDialog.FormatTimeRulerLabel(3725));
     }
 
+    [TestMethod]
+    public void GridLineSpacingSkipsSubPixelLines()
+    {
+        Assert.AreEqual(1, CustomMidiEditorDialog.GetGridLineStride(10, 5));
+        Assert.AreEqual(2, CustomMidiEditorDialog.GetGridLineStride(4, 5));
+        Assert.AreEqual(4, CustomMidiEditorDialog.GetGridLineStride(2, 5));
+        Assert.AreEqual(16, CustomMidiEditorDialog.GetGridLineStride(0.5, 5));
+        Assert.AreEqual(1, CustomMidiEditorDialog.GetGridLineStride(0, 5));
+        Assert.AreEqual(1, CustomMidiEditorDialog.GetGridLineStride(double.NaN, 5));
+    }
+
     [STATestMethod]
     public void EditorUsesAnExplicitInitialWorkingBpm()
     {

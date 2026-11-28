@@ -81,6 +81,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 KeySignature = (int)this.numericUpDown_keySignature.Value,
                 NumberOfBars = (int)this.numericUpDown_bars.Value,
                 NumberOfTracks = (int)this.numericUpDown_tracks.Value,
+                EvolutionRate = (double)this.numericUpDown_evolution.Value,
                 TicksPerQuarterNote = (int)this.numericUpDown_ppq.Value,
                 Instrument = (int)instrument,
                 MidiInstrument = instrument,

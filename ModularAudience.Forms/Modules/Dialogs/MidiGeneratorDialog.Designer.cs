@@ -16,6 +16,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private NumericUpDown numericUpDown_keySignature;
         private Label label_bars;
         private NumericUpDown numericUpDown_bars;
+        private Label label_evolution;
+        private NumericUpDown numericUpDown_evolution;
         private Label label_tracks;
         private NumericUpDown numericUpDown_tracks;
         private Label label_ppq;
@@ -60,6 +62,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.numericUpDown_keySignature = new NumericUpDown();
             this.label_bars = new Label();
             this.numericUpDown_bars = new NumericUpDown();
+            this.label_evolution = new Label();
+            this.numericUpDown_evolution = new NumericUpDown();
             this.label_tracks = new Label();
             this.numericUpDown_tracks = new NumericUpDown();
             this.label_ppq = new Label();
@@ -86,6 +90,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_timeSignatureDenominator).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_keySignature).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_bars).BeginInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_evolution).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_tracks).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_ppq).BeginInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_pitchFrequency).BeginInit();
@@ -214,6 +219,27 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.numericUpDown_bars.Size = new Size(120, 23);
             this.numericUpDown_bars.TabIndex = 12;
             this.numericUpDown_bars.Value = new decimal(new int[] { 16, 0, 0, 0 });
+            // 
+            // label_evolution
+            // 
+            this.label_evolution.AutoSize = true;
+            this.label_evolution.Location = new Point(285, 190);
+            this.label_evolution.Name = "label_evolution";
+            this.label_evolution.Size = new Size(85, 15);
+            this.label_evolution.TabIndex = 33;
+            this.label_evolution.Text = "Evolution (0-4)";
+            // 
+            // numericUpDown_evolution
+            // 
+            this.numericUpDown_evolution.DecimalPlaces = 2;
+            this.numericUpDown_evolution.Increment = new decimal(new int[] { 5, 0, 0, 131072 });
+            this.numericUpDown_evolution.Location = new Point(410, 187);
+            this.numericUpDown_evolution.Maximum = new decimal(new int[] { 4, 0, 0, 0 });
+            this.numericUpDown_evolution.Minimum = new decimal(new int[] { 0, 0, 0, 0 });
+            this.numericUpDown_evolution.Name = "numericUpDown_evolution";
+            this.numericUpDown_evolution.Size = new Size(90, 23);
+            this.numericUpDown_evolution.TabIndex = 34;
+            this.numericUpDown_evolution.Value = new decimal(new int[] { 0, 0, 0, 0 });
             // 
             // label_tracks
             // 
@@ -418,6 +444,8 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.Controls.Add(this.numericUpDown_keySignature);
             this.Controls.Add(this.label_bars);
             this.Controls.Add(this.numericUpDown_bars);
+            this.Controls.Add(this.label_evolution);
+            this.Controls.Add(this.numericUpDown_evolution);
             this.Controls.Add(this.label_tracks);
             this.Controls.Add(this.numericUpDown_tracks);
             this.Controls.Add(this.label_ppq);
@@ -449,6 +477,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_timeSignatureDenominator).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_keySignature).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_bars).EndInit();
+            ((System.ComponentModel.ISupportInitialize) this.numericUpDown_evolution).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_tracks).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_ppq).EndInit();
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_pitchFrequency).EndInit();

@@ -2,19 +2,26 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace ModularAudience.Generators
 {
     public static class MidiRemixer
     {
-        public static async Task<MidiFileData> RemixAsync(MidiFileData midiFileData, MidiRemixSettings settings, int? trackIndex = 0)
+        public static async Task<MidiFileData> RemixAsync(
+            MidiFileData midiFileData,
+            MidiRemixSettings settings,
+            int? trackIndex = 0,
+            CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(midiFileData);
             ArgumentNullException.ThrowIfNull(settings);
             MidiTrackData sourceTrack = FindTrack(midiFileData, trackIndex);
             MidiRemixSettings normalized = NormalizeSettings(settings);
-            return await Task.Run(() => RemixTrack(midiFileData, sourceTrack, normalized)).ConfigureAwait(false);
+            return await Task.Run(
+                () => RemixTrack(midiFileData, sourceTrack, normalized, cancellationToken),
+                cancellationToken).ConfigureAwait(false);
         }
 
         private static MidiTrackData FindTrack(MidiFileData midi, int? trackIndex)
@@ -39,27 +46,70 @@ namespace ModularAudience.Generators
             PatternRearrangementFactor = Math.Clamp(source.PatternRearrangementFactor, 0f, 1f),
             PatternMinLength = Math.Clamp(source.PatternMinLength, 1, 128),
             PatternMaxLength = Math.Clamp(Math.Max(source.PatternMinLength, source.PatternMaxLength), 1, 256),
-            DerivedPatternsPoolSize = Math.Clamp(source.DerivedPatternsPoolSize, 1, 128)
+            DerivedPatternsPoolSize = Math.Clamp(source.DerivedPatternsPoolSize, 1, 128),
+            EvolutionRate = Math.Clamp(source.EvolutionRate, 0f, (float)MidiEvolution.MaximumRate),
+            TargetBars = Math.Clamp(source.TargetBars, 0, 1024)
         };
 
-        private static MidiFileData RemixTrack(MidiFileData source, MidiTrackData track, MidiRemixSettings settings)
+        private static MidiFileData RemixTrack(
+            MidiFileData source,
+            MidiTrackData track,
+            MidiRemixSettings settings,
+            CancellationToken cancellationToken)
         {
             List<MidiNoteData> notes = track.Notes.OrderBy(note => note.StartTick).ToList();
             if (notes.Count == 0)
             {
-                return MidiFileData.CreateGenerated([new MidiTrackData { Index = track.Index, Name = track.Name }], source.TicksPerQuarterNote, source.DefaultBpm * (1f + settings.TempoShift), pitchFrequency: ShiftFrequency(source.PitchFrequency, settings.FrequencyShift));
+                MidiTrackData emptyTrack = new() { Index = track.Index, Name = track.Name };
+                emptyTrack.ExtendLengthTo(settings.TargetBars > 0 ? settings.TargetBars * source.TicksPerBar : 0);
+                return MidiFileData.CreateGenerated(
+                    [emptyTrack],
+                    source.TicksPerQuarterNote,
+                    source.DefaultBpm * (1f + settings.TempoShift),
+                    pitchFrequency: ShiftFrequency(source.PitchFrequency, settings.FrequencyShift),
+                    timeSignatureNumerator: source.TimeSignatureNumerator,
+                    timeSignatureDenominator: source.TimeSignatureDenominator);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             Random random = new(StableSeed(notes, settings));
+            int scaleRoot = MidiEvolution.DetectScaleRoot(notes);
             List<Pattern> patterns = DetectPatterns(notes, settings.PatternMinLength, settings.PatternMaxLength);
             List<Pattern> pool = patterns.SelectMany(pattern => DerivePatterns(pattern, settings, random)).ToList();
             List<Pattern> sequence = ArrangePatterns(patterns, pool, settings, random);
-            List<MidiNoteData> remixedNotes = RenderPatterns(sequence, settings, random);
+            long targetTicks = settings.TargetBars > 0 ? settings.TargetBars * source.TicksPerBar : 0;
+            List<MidiNoteData> remixedNotes = RenderPatterns(sequence, settings, random, targetTicks);
             MidiTrackData resultTrack = new() { Index = track.Index, Name = string.IsNullOrWhiteSpace(track.Name) ? "Remixed" : $"{track.Name} - Remix" };
             resultTrack.Notes.AddRange(remixedNotes);
-            resultTrack.ExtendLengthTo(remixedNotes.Max(note => note.StartTick + note.DurationTicks));
+            long noteEnd = remixedNotes.Count == 0
+                ? 0
+                : remixedNotes.Max(note => note.StartTick + note.DurationTicks);
+            long evolutionTicks = targetTicks > 0 ? targetTicks : noteEnd;
+            if (settings.EvolutionRate > 0f && evolutionTicks > 0)
+            {
+                MidiEvolution.Apply(
+                    [resultTrack],
+                    settings.EvolutionRate,
+                    evolutionTicks,
+                    source.TicksPerBar,
+                    scaleRoot,
+                    random,
+                    cancellationToken);
+                noteEnd = resultTrack.Notes.Count == 0
+                    ? 0
+                    : resultTrack.Notes.Max(note => note.StartTick + note.DurationTicks);
+            }
+
+            resultTrack.ExtendLengthTo(Math.Max(noteEnd, targetTicks));
             double tempo = Math.Clamp(source.DefaultBpm * (1.0 + settings.TempoShift), 20.0, 400.0);
-            return MidiFileData.CreateGenerated([resultTrack], source.TicksPerQuarterNote, tempo, source.FilePath, ShiftFrequency(source.PitchFrequency, settings.FrequencyShift));
+            return MidiFileData.CreateGenerated(
+                [resultTrack],
+                source.TicksPerQuarterNote,
+                tempo,
+                source.FilePath,
+                ShiftFrequency(source.PitchFrequency, settings.FrequencyShift),
+                source.TimeSignatureNumerator,
+                source.TimeSignatureDenominator);
         }
 
         private static List<Pattern> DetectPatterns(List<MidiNoteData> notes, int minLength, int maxLength)
@@ -140,9 +190,19 @@ namespace ModularAudience.Generators
         private static List<Pattern> ArrangePatterns(List<Pattern> original, List<Pattern> pool, MidiRemixSettings settings, Random random)
         {
             List<Pattern> result = [];
-            foreach (Pattern pattern in original)
+            for (int index = 0; index < original.Count; index++)
             {
-                Pattern selected = random.NextDouble() < settings.DenoiseFactor * settings.PatternDerivationFactor
+                Pattern pattern = original[index];
+                double evolution = settings.EvolutionRate > 0f
+                    ? MidiEvolution.Amount(
+                        original.Count <= 1 ? 1.0 : index / (double)(original.Count - 1),
+                        settings.EvolutionRate)
+                    : 0.0;
+                double selectionChance = Math.Clamp(
+                    settings.DenoiseFactor * settings.PatternDerivationFactor * (1.0 + evolution * 1.5),
+                    0.0,
+                    1.0);
+                Pattern selected = random.NextDouble() < selectionChance
                     ? pool.Where(candidate => candidate.Notes.Count == pattern.Notes.Count).OrderBy(_ => random.Next()).FirstOrDefault() ?? pattern
                     : pattern;
                 result.Add(selected);
@@ -150,7 +210,11 @@ namespace ModularAudience.Generators
 
             if (settings.PatternRearrangementFactor > 0)
             {
-                int swaps = (int)Math.Round(result.Count * settings.PatternRearrangementFactor);
+                double evolutionBoost = settings.EvolutionRate > 0f
+                    ? 1.0 + settings.EvolutionRate * 0.25
+                    : 1.0;
+                int swaps = (int)Math.Round(result.Count * settings.PatternRearrangementFactor * evolutionBoost);
+                swaps = Math.Min(swaps, Math.Max(0, result.Count * 2));
                 for (int index = 0; index < swaps; index++)
                 {
                     int first = random.Next(result.Count);
@@ -162,22 +226,62 @@ namespace ModularAudience.Generators
             return result;
         }
 
-        private static List<MidiNoteData> RenderPatterns(List<Pattern> patterns, MidiRemixSettings settings, Random random)
+        private static List<MidiNoteData> RenderPatterns(
+            List<Pattern> patterns,
+            MidiRemixSettings settings,
+            Random random,
+            long targetTicks)
         {
             List<MidiNoteData> result = [];
-            long cursor = 0;
-            foreach (Pattern pattern in patterns)
+            if (patterns.Count == 0)
             {
-                long patternLength = pattern.Notes.Max(note => note.StartTick + note.DurationTicks);
-                double timeScale = 1.0 / (1.0 + settings.TempoShift);
-                foreach (MidiNoteData note in pattern.Notes)
+                return result;
+            }
+
+            double timeScale = 1.0 / (1.0 + settings.TempoShift);
+            long PatternLength(Pattern pattern) => pattern.Notes.Count == 0
+                ? 1
+                : Math.Max(1, (long)Math.Round(
+                    pattern.Notes.Max(note => note.StartTick + note.DurationTicks) * timeScale));
+            long cursor = 0;
+            int cycle = 0;
+            while (true)
+            {
+                bool reachedTarget = false;
+                foreach (Pattern pattern in patterns)
                 {
-                    bool preserve = random.NextDouble() > settings.DenoiseFactor;
-                    int velocity = preserve ? note.Velocity : Math.Clamp(note.Velocity + random.Next(-12, 13), 1, 127);
-                    result.Add(CloneNote(note, note.NoteNumber, cursor + (long)Math.Round(note.StartTick * timeScale), Math.Max(1, (long)Math.Round(note.DurationTicks * timeScale)), velocity));
+                    long patternLength = PatternLength(pattern);
+                    foreach (MidiNoteData note in pattern.Notes)
+                    {
+                        long noteStart = cursor + (long)Math.Round(note.StartTick * timeScale);
+                        if (targetTicks > 0 && noteStart >= targetTicks)
+                        {
+                            continue;
+                        }
+
+                        long duration = Math.Max(1, (long)Math.Round(note.DurationTicks * timeScale));
+                        if (targetTicks > 0)
+                        {
+                            duration = Math.Min(duration, Math.Max(1, targetTicks - noteStart));
+                        }
+
+                        bool preserve = random.NextDouble() > settings.DenoiseFactor;
+                        int velocity = preserve ? note.Velocity : Math.Clamp(note.Velocity + random.Next(-12, 13), 1, 127);
+                        result.Add(CloneNote(note, note.NoteNumber, noteStart, duration, velocity));
+                    }
+
+                    cursor += patternLength;
+                    if (targetTicks > 0 && cursor >= targetTicks)
+                    {
+                        reachedTarget = true;
+                        break;
+                    }
                 }
 
-                cursor += Math.Max(1, (long)Math.Round(patternLength * timeScale));
+                if (targetTicks <= 0 || reachedTarget || cycle++ > 4096)
+                {
+                    break;
+                }
             }
 
             return result;
@@ -207,7 +311,18 @@ namespace ModularAudience.Generators
         private static bool PatternEquals(Pattern left, Pattern right) => left.Notes.Count == right.Notes.Count && left.Notes.Zip(right.Notes).All(pair => pair.First.NoteNumber == pair.Second.NoteNumber && pair.First.DurationTicks == pair.Second.DurationTicks);
 
         private static double ShiftFrequency(double frequency, float shift) => Math.Clamp(frequency * Math.Pow(2.0, shift), 1.0, 1000.0);
-        private static int StableSeed(List<MidiNoteData> notes, MidiRemixSettings settings) => HashCode.Combine(notes.Count, settings.PatternMinLength, settings.PatternMaxLength, settings.DerivedPatternsPoolSize);
+
+        private static int StableSeed(List<MidiNoteData> notes, MidiRemixSettings settings)
+        {
+            int seed = HashCode.Combine(
+                notes.Count,
+                settings.PatternMinLength,
+                settings.PatternMaxLength,
+                settings.DerivedPatternsPoolSize);
+            return settings.EvolutionRate > 0f || settings.TargetBars > 0
+                ? HashCode.Combine(seed, settings.EvolutionRate, settings.TargetBars)
+                : seed;
+        }
 
         private sealed record Pattern(List<MidiNoteData> Notes, int SourceIndex);
 
@@ -256,5 +371,19 @@ namespace ModularAudience.Generators
         /// Determines the size of the pool of derived patterns to be used in the remix. Higher values mean more possible patterns will be created and chosen randomly from.
         /// </summary>
         public int DerivedPatternsPoolSize { get; set; } = 16;
+
+        /// <summary>
+        /// Controls how strongly the remix evolves from start to finish. 0 keeps
+        /// the arrangement static; higher values (up to 4) change the later
+        /// material faster.
+        /// </summary>
+        public float EvolutionRate { get; set; } = 0.0f;
+
+        /// <summary>
+        /// Requested length of the remix in bars. 0 keeps the natural length of
+        /// the rendered pattern sequence; a positive value repeats or trims the
+        /// sequence to the requested length.
+        /// </summary>
+        public int TargetBars { get; set; } = 0;
     }
 }
