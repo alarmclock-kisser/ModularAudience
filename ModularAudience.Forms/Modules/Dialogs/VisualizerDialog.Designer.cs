@@ -470,7 +470,7 @@ namespace ModularAudience.Forms
             // 
             this.AutoScaleDimensions = new SizeF(7F, 15F);
             this.AutoScaleMode = AutoScaleMode.Font;
-            this.ClientSize = new Size(464, 441);
+            this.ClientSize = new Size(920, 520);
             this.Controls.Add(this.button_ffmpegCheck);
             this.Controls.Add(this.comboBox_gpuDevice);
             this.Controls.Add(this.label_info_gpuDevice);
@@ -510,8 +510,8 @@ namespace ModularAudience.Forms
             this.Controls.Add(this.comboBox_resolution);
             this.Controls.Add(this.progressBar_rendering);
             this.Controls.Add(this.button_render);
-            this.MaximumSize = new Size(480, 480);
-            this.MinimumSize = new Size(480, 480);
+            this.MaximumSize = new Size(940, 560);
+            this.MinimumSize = new Size(940, 560);
             this.Name = "VisualizerDialog";
             this.Text = "VisualizerDialog";
             ((System.ComponentModel.ISupportInitialize) this.numericUpDown_frameRate).EndInit();

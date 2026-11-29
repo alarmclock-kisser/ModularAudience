@@ -363,15 +363,18 @@ public sealed class SoundboardPage : ContentPage
         }
     }
 
-    private static View CreateSwitchRow(string title, Switch control) => new HorizontalStackLayout
+    private static View CreateSwitchRow(string title, Switch control)
     {
-        Spacing = 10,
-        Children =
+        Grid row = new()
         {
-            new Label { Text = title, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.FillAndExpand },
-            control,
-        },
-    };
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 10,
+        };
+        row.Children.Add(new Label { Text = title, VerticalOptions = LayoutOptions.Center });
+        Grid.SetColumn(control, 1);
+        row.Children.Add(control);
+        return row;
+    }
 
     private static string FormatBytes(long bytes)
     {

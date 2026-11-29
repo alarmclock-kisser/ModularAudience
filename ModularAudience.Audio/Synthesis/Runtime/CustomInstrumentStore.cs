@@ -34,7 +34,7 @@ public sealed class CustomInstrumentStore
         {
             return Directory.Exists(this.DirectoryPath)
                 ? Directory.GetFiles(this.DirectoryPath, "*.json")
-                    .Select(Path.GetFileNameWithoutExtension)
+                    .Select(p => Path.GetFileNameWithoutExtension(p)!)
                     .Order(StringComparer.OrdinalIgnoreCase)
                     .ToArray()
                 : [];

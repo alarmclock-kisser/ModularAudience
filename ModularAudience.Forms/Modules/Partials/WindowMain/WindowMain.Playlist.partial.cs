@@ -599,6 +599,12 @@ namespace ModularAudience.Forms
         private async Task<string?> PreprocessPlaylistTrackAsync(string path, CancellationToken ct)
         {
             var settings = this._playlistStretchSettings;
+            float? initialBpmOverride = null;
+            if (this.TryGetDjStretchOverride(path, out PlaylistStretchSettings? djSettings, out float? djInitialBpm))
+            {
+                settings = djSettings;
+                initialBpmOverride = djInitialBpm;
+            }
             if (settings == null)
             {
                 return null;
@@ -615,7 +621,7 @@ namespace ModularAudience.Forms
                     return null;
                 }
 
-                if (!await StretchPlaylistAudioAsync(audio, settings, ct).ConfigureAwait(false)) { return null; }
+                if (!await StretchPlaylistAudioAsync(audio, settings, ct, initialBpmOverride).ConfigureAwait(false)) { return null; }
 
                 // Write stretched audio to a temp WAV file using NAudio (keep original name)
                 string origName = Path.GetFileNameWithoutExtension(path);
@@ -648,6 +654,12 @@ namespace ModularAudience.Forms
         private async Task<AudioObj?> PreprocessPlaylistAudioAsync(AudioObj source, CancellationToken ct)
         {
             PlaylistStretchSettings? settings = this._playlistStretchSettings;
+            float? initialBpmOverride = null;
+            if (this.TryGetDjStretchOverride(GetDjTrackKey(source), out PlaylistStretchSettings? djSettings, out float? djInitialBpm))
+            {
+                settings = djSettings;
+                initialBpmOverride = djInitialBpm;
+            }
             if (settings == null) { return null; }
 
             // Only a destructive effect needs a working copy. The queue retains the original
@@ -659,7 +671,7 @@ namespace ModularAudience.Forms
             {
                 ct.ThrowIfCancellationRequested();
                 working = source.Clone();
-                if (!await StretchPlaylistAudioAsync(working, settings, ct).ConfigureAwait(false)) { return null; }
+                if (!await StretchPlaylistAudioAsync(working, settings, ct, initialBpmOverride).ConfigureAwait(false)) { return null; }
                 AudioObj result = working;
                 working = null;
                 return result;
@@ -678,9 +690,9 @@ namespace ModularAudience.Forms
             }
         }
 
-        private static async Task<bool> StretchPlaylistAudioAsync(AudioObj audio, PlaylistStretchSettings settings, CancellationToken ct)
+        private static async Task<bool> StretchPlaylistAudioAsync(AudioObj audio, PlaylistStretchSettings settings, CancellationToken ct, float? initialBpmOverride = null)
         {
-            float initialBpm = audio.Bpm > 0 ? audio.Bpm : audio.ScannedBpm;
+            float initialBpm = initialBpmOverride is > 0 ? initialBpmOverride.Value : audio.Bpm > 0 ? audio.Bpm : audio.ScannedBpm;
             if (initialBpm <= 0)
             {
                 initialBpm = (float)await BeatScanner.ScanBpmAsync(audio).ConfigureAwait(false);

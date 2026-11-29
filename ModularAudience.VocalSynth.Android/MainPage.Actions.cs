@@ -360,7 +360,7 @@ public sealed partial class MainPage
             }
 
             string name = voiceOptions[voicePicker.SelectedIndex]["Profile: ".Length..];
-            bool confirm = await DisplayAlert("Delete profile", $"Delete '{name}'?", "Delete", "Cancel");
+            bool confirm = await DisplayAlertAsync("Delete profile", $"Delete '{name}'?", "Delete", "Cancel");
             if (!confirm)
             {
                 return;
@@ -661,6 +661,6 @@ public sealed partial class MainPage
     {
         Debug.WriteLine(error);
         statusLabel.Text = $"{title}: {error.Message}";
-        await DisplayAlert(title, error.Message, "OK");
+        await DisplayAlertAsync(title, error.Message, "OK");
     }
 }

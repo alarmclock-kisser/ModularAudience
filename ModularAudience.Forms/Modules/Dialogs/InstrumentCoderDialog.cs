@@ -198,12 +198,6 @@ public sealed partial class InstrumentCoderDialog : Form
         root.RowStyles.Add(new(SizeType.Percent, 30));
         root.RowStyles.Add(new(SizeType.AutoSize));
 
-        void Field(Control label, Control control, int column = 0, int row = 0)
-        {
-            root.Controls.Add(label, column, row);
-            root.Controls.Add(control, column + 1, row);
-        }
-
         // Row 0: Reference audio
         var refGroup = new GroupBox { Text = "Reference Audio", AutoSize = true };
         var refLayout = new FlowLayoutPanel { AutoSize = true, WrapContents = true, FlowDirection = FlowDirection.LeftToRight };
@@ -747,6 +741,13 @@ public sealed partial class InstrumentCoderDialog : Form
         AddLogLine("Compile OK.");
         try
         {
+            if (result.Assembly == null)
+            {
+                AddLogLine("Compile reported success but produced no assembly.");
+                statusLabel.Text = "Compile failed.";
+                return;
+            }
+
             var synth = new CustomInstrumentSynth(this.host.Descriptor, result.Assembly);
             var safeSynth = new SynthSandboxDecorator(synth);
             this.host.Swap(safeSynth);

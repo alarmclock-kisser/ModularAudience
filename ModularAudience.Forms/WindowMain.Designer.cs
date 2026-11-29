@@ -50,6 +50,8 @@
             toolStripMenuItem_enqueueLast = new ToolStripMenuItem();
             toolStripSeparator_playlistAutoEnqueue = new ToolStripSeparator();
             toolStripMenuItem_autoEnqueueOne = new ToolStripMenuItem();
+            toolStripSeparator_llmDj = new ToolStripSeparator();
+            toolStripMenuItem_addLlmDj = new ToolStripMenuItem();
             toolTip_playlist = new ToolTip(components);
             toolTip_playlistInfo = new ToolTip(components);
             button_playlist = new Button();
@@ -148,7 +150,7 @@
             // 
             // contextMenuStrip_playlist
             // 
-            contextMenuStrip_playlist.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_playPause, toolStripMenuItem_prev, toolStripMenuItem_skip, toolStripMenuItem_crossfade, toolStripMenuItem_crossSyncDuration, toolStripMenuItem_shuffle, toolStripMenuItem_clear, toolStripMenuItem_timestretchEach, toolStripMenuItem_countdown, toolStripMenuItem_autoImportWhenEmpty, toolStripSeparator_playlistQueue, toolStripMenuItem_addNext, toolStripMenuItem_enqueueLast, toolStripSeparator_playlistAutoEnqueue, toolStripMenuItem_autoEnqueueOne });
+            contextMenuStrip_playlist.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_playPause, toolStripMenuItem_prev, toolStripMenuItem_skip, toolStripMenuItem_crossfade, toolStripMenuItem_crossSyncDuration, toolStripMenuItem_shuffle, toolStripMenuItem_clear, toolStripMenuItem_timestretchEach, toolStripMenuItem_countdown, toolStripMenuItem_autoImportWhenEmpty, toolStripSeparator_playlistQueue, toolStripMenuItem_addNext, toolStripMenuItem_enqueueLast, toolStripSeparator_playlistAutoEnqueue, toolStripMenuItem_autoEnqueueOne, toolStripSeparator_llmDj, toolStripMenuItem_addLlmDj });
             contextMenuStrip_playlist.Name = "contextMenuStrip_playlist";
             contextMenuStrip_playlist.Size = new Size(201, 302);
             contextMenuStrip_playlist.Opening += contextMenuStrip_playlist_Opening;
@@ -263,6 +265,19 @@
             toolStripMenuItem_autoEnqueueOne.ToolTipText = "Promote a prepared, non-active track. Ctrl+click or right-click to choose a fallback.";
             toolStripMenuItem_autoEnqueueOne.Click += playlistMenu_AutoEnqueueOne_Click;
             toolStripMenuItem_autoEnqueueOne.MouseDown += playlistMenu_AutoEnqueueOne_MouseDown;
+            // 
+            // toolStripSeparator_llmDj
+            // 
+            toolStripSeparator_llmDj.Name = "toolStripSeparator_llmDj";
+            toolStripSeparator_llmDj.Size = new Size(197, 6);
+            // 
+            // toolStripMenuItem_addLlmDj
+            // 
+            toolStripMenuItem_addLlmDj.Name = "toolStripMenuItem_addLlmDj";
+            toolStripMenuItem_addLlmDj.Size = new Size(200, 22);
+            toolStripMenuItem_addLlmDj.Text = "🤖 Add LLM DJ...";
+            toolStripMenuItem_addLlmDj.ToolTipText = "Open the interactive LLM DJ cockpit for this playlist.";
+            toolStripMenuItem_addLlmDj.Click += playlistMenu_AddLlmDj_Click;
             // 
             // toolTip_playlist
             // 
@@ -858,6 +873,8 @@
         private Label label_currentlyEnqueued;
         private ContextMenuStrip contextMenuStrip_playlist;
         private ToolStripMenuItem toolStripMenuItem_autoEnqueueOne;
+        private ToolStripSeparator toolStripSeparator_llmDj;
+        private ToolStripMenuItem toolStripMenuItem_addLlmDj;
         private ToolStripSeparator toolStripSeparator_playlistQueue;
         private ToolStripMenuItem toolStripMenuItem_autoImportWhenEmpty;
         private ToolStripMenuItem toolStripMenuItem_addNext;

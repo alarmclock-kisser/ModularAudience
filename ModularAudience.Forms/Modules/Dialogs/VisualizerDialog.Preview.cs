@@ -1,5 +1,6 @@
 #nullable enable
 using ModularAudience.Audio;
+using ModularAudience.Audio.Processing;
 using ModularAudience.Cuda;
 using System;
 using System.Drawing;
@@ -27,9 +28,34 @@ namespace ModularAudience.Forms
             NvencOptions encOptions = null!,
             VisualizerOptions? visualizerOptions = null,
             VisualizerMode? visualizerMode = null)
+            : this(
+                audio,
+                resolution,
+                frameRate,
+                VisualizerCatalog.CreateConfig(
+                    mode: visualizerMode,
+                    optionOverrides: VisualizerCatalog.ApplyLegacyUiOverrides(
+                        visualizerOptions ?? new VisualizerOptions { Amplification = amplification },
+                        graphColor, backColor, thickness, threshold)),
+                encOptions)
+        {
+        }
+
+        public VisualizerDialogPreview(
+            AudioObj audio,
+            Size resolution,
+            double frameRate,
+            VisualizerConfig config,
+            NvencOptions encOptions = null!)
         {
             this.InitializeComponent();
 
+            var opt = config.Options;
+            VisualizerDialog.PreviewBackColor = Color.FromArgb(
+                (int) Math.Clamp((int) opt.BackgroundAlpha, 0, 255),
+                (int) Math.Clamp((int) opt.BackgroundR, 0, 255),
+                (int) Math.Clamp((int) opt.BackgroundG, 0, 255),
+                (int) Math.Clamp((int) opt.BackgroundB, 0, 255));
             this.pictureBox_preview.SizeMode = PictureBoxSizeMode.Zoom;
             this.pictureBox_preview.BackColor = VisualizerDialog.PreviewBackColor;
 
@@ -38,16 +64,11 @@ namespace ModularAudience.Forms
                 width: resolution.Width,
                 height: resolution.Height,
                 frameRate: frameRate,
-                amplification: amplification,
-                graphColor: graphColor,
-                backColor: backColor,
-                thickness: thickness,
-                threshold: threshold,
-                visualizerMode: visualizerMode,
-                visualizerOptions: visualizerOptions,
+                config: config,
                 maxWorkers: Environment.ProcessorCount,
                 channelCapacity: 4,
                 maxPreviewDuration: TimeSpan.FromSeconds(20));
+
 
             // ✅ HIER HIN
             this.Shown += (_, __) =>

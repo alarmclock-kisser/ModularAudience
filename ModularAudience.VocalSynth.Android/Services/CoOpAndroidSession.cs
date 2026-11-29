@@ -465,10 +465,10 @@ internal sealed class CoOpAndroidSession : IAsyncDisposable
                         await connection.SendAsync(new ErrorMessage("Unsupported co-op protocol version.", "protocol"));
                         return;
                     }
-                    AuthChallengeMessage challenge;
+                    AuthChallengeMessage? challenge;
                     lock (this.gate)
                     {
-                        if (!this.peerChallenges.TryGetValue(connection, out challenge))
+                        if (!this.peerChallenges.TryGetValue(connection, out challenge) || challenge is null)
                         {
                             return;
                         }

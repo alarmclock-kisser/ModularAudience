@@ -167,14 +167,14 @@ public sealed class SynthCompiler : IDisposable
     private Assembly? ResolveAssembly(AssemblyLoadContext context, AssemblyName name)
     {
         // Only allow references to known-safe framework assemblies.
-        if (!AllowedAssemblyNames.Contains(name.Name))
+        if (name.Name is not string assemblyName || !AllowedAssemblyNames.Contains(assemblyName))
         {
             return null;
         }
 
         try
         {
-            return Assembly.Load(new AssemblyName(name.Name));
+            return Assembly.Load(new AssemblyName(assemblyName));
         }
         catch
         {

@@ -48,15 +48,30 @@ internal sealed class AndroidPcmPlayer : IDisposable
         }
 
         int bufferSize = (int)requestedBufferSize;
-        AudioFormat format = new AudioFormat.Builder()
-            .SetEncoding(AudioEncoding.Pcm16bit)
-            .SetSampleRate(audio.SampleRate)
-            .SetChannelMask(channelMask)
-            .Build();
-        AudioAttributes attributes = new AudioAttributes.Builder()
-            .SetUsage(AudioUsageKind.Media)
-            .SetContentType(AudioContentType.Speech)
-            .Build();
+        AudioFormat.Builder? formatBuilder = new AudioFormat.Builder();
+        if (formatBuilder is null)
+        {
+            throw new InvalidOperationException("Android could not create the PCM audio format builder.");
+        }
+
+        AudioFormat format = formatBuilder
+            .SetEncoding(AudioEncoding.Pcm16bit)!
+            .SetSampleRate(audio.SampleRate)!
+            .SetChannelMask(channelMask)!
+            .Build()
+            ?? throw new InvalidOperationException("Android could not create the PCM audio format.");
+
+        AudioAttributes.Builder? attributesBuilder = new AudioAttributes.Builder();
+        if (attributesBuilder is null)
+        {
+            throw new InvalidOperationException("Android could not create the audio attributes builder.");
+        }
+
+        AudioAttributes attributes = attributesBuilder
+            .SetUsage(AudioUsageKind.Media)!
+            .SetContentType(AudioContentType.Speech)!
+            .Build()
+            ?? throw new InvalidOperationException("Android could not create the audio attributes.");
         AudioTrack output;
         try
         {

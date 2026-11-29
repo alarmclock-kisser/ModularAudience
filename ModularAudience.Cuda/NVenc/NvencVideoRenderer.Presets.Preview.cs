@@ -27,7 +27,8 @@ namespace ModularAudience.Cuda
             VisualizerOptions? visualizerOptions = null,
             int maxWorkers = 0,
             int channelCapacity = 0,
-            TimeSpan? maxPreviewDuration = null)
+            TimeSpan? maxPreviewDuration = null,
+            VisualizerConfig? config = null)
         {
             return new PreviewSession(
                 audio: audio,
@@ -43,7 +44,8 @@ namespace ModularAudience.Cuda
                 opt: visualizerOptions,
                 maxWorkers: maxWorkers,
                 channelCapacity: channelCapacity,
-                maxPreviewDuration: maxPreviewDuration);
+                maxPreviewDuration: maxPreviewDuration,
+                config: config);
         }
 
         public sealed class PreviewSession : IDisposable
@@ -59,6 +61,7 @@ namespace ModularAudience.Cuda
             private readonly float _threshold;
             private readonly VisualizerMode? _mode;
             private readonly VisualizerOptions? _opt;
+            private readonly VisualizerConfig? _config;
             private readonly int _maxWorkers;
             private readonly int _channelCapacity;
             private readonly TimeSpan? _maxPreviewDuration;
@@ -86,7 +89,8 @@ namespace ModularAudience.Cuda
                 VisualizerOptions? opt,
                 int maxWorkers,
                 int channelCapacity,
-                TimeSpan? maxPreviewDuration)
+                TimeSpan? maxPreviewDuration,
+                VisualizerConfig? config = null)
             {
                 this._audio = audio ?? throw new ArgumentNullException(nameof(audio));
                 this._w = width;
@@ -99,6 +103,7 @@ namespace ModularAudience.Cuda
                 this._threshold = Math.Clamp(threshold, 0f, 1f);
                 this._mode = mode;
                 this._opt = opt;
+                this._config = config;
                 this._maxWorkers = maxWorkers;
                 this._channelCapacity = channelCapacity;
                 this._maxPreviewDuration = maxPreviewDuration;
@@ -134,8 +139,21 @@ namespace ModularAudience.Cuda
                         ChannelReader<FramePacket> reader;
                         int frameCount;
 
-                        // Use old overload if no mode+opt supplied
-                        if (this._mode is null && this._opt is null)
+                        // One normalized config if supplied by the UI.
+                        if (this._config is not null)
+                        {
+                            (reader, frameCount) = AudioVisualizerProcessor.RenderVisualizerFramesBgraChannel(
+                                this._audio, this._w, this._h,
+                                config: this._config,
+                                frameRate: (float) this._fps,
+                                maxWorkers: this._maxWorkers,
+                                channelCapacity: this._channelCapacity,
+                                overlayStrings: null,
+                                progress: null,
+                                ct: ct);
+                        }
+                        // Legacy path (only used by older direct callers).
+                        else if (this._mode is null && this._opt is null)
                         {
                             (reader, frameCount) = AudioVisualizerProcessor.RenderVisualizerFramesBgraChannel(
                                 this._audio, this._w, this._h, (float) this._fps,

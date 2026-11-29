@@ -627,7 +627,7 @@ public sealed class InstrumentSampleSynthTests
         using var c4 = InstrumentSampleSynth.Render(baseNote);
         baseNote.MidiNote = InstrumentSynthSettings.BaseMidiNote - 12;
         using var c3 = InstrumentSampleSynth.Render(baseNote);
-        Assert.AreNotEqual(c4.Data, c3.Data);
+        CollectionAssert.AreNotEqual(c4.Data, c3.Data);
         Assert.IsTrue(c4.Data.Max(Math.Abs) > 0.001, "C4 render should be audible");
         Assert.IsTrue(c3.Data.Max(Math.Abs) > 0.001, "C3 render should be audible");
         double c4Freq = 440 * Math.Pow(2, (60 - 69) / 12);

@@ -279,15 +279,18 @@ public sealed partial class MainPage : ContentPage
         Margin = new Thickness(0, 10, 0, 0),
     };
 
-    private static View CreateSwitchRow(string label, Switch control) => new HorizontalStackLayout
+    private static View CreateSwitchRow(string label, Switch control)
     {
-        Spacing = 10,
-        Children =
+        Grid row = new()
         {
-            new Label { Text = label, VerticalOptions = LayoutOptions.Center, HorizontalOptions = LayoutOptions.FillAndExpand },
-            control,
-        },
-    };
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+            ColumnSpacing = 10,
+        };
+        row.Children.Add(new Label { Text = label, VerticalOptions = LayoutOptions.Center });
+        Grid.SetColumn(control, 1);
+        row.Children.Add(control);
+        return row;
+    }
 
     private static View CreateSliderRow(string title, Slider slider, string format)
     {
@@ -300,21 +303,17 @@ public sealed partial class MainPage : ContentPage
         };
         slider.ValueChanged += (_, args) =>
             value.Text = args.NewValue.ToString(format, System.Globalization.CultureInfo.InvariantCulture);
+        Grid labelAndValue = new()
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+        };
+        labelAndValue.Children.Add(new Label { Text = title, VerticalOptions = LayoutOptions.Center });
+        Grid.SetColumn(value, 1);
+        labelAndValue.Children.Add(value);
         return new VerticalStackLayout
         {
             Spacing = 0,
-            Children =
-            {
-                new HorizontalStackLayout
-                {
-                    Children =
-                    {
-                        new Label { Text = title, HorizontalOptions = LayoutOptions.FillAndExpand, VerticalOptions = LayoutOptions.Center },
-                        value,
-                    },
-                },
-                slider,
-            },
+            Children = { labelAndValue, slider },
         };
     }
 

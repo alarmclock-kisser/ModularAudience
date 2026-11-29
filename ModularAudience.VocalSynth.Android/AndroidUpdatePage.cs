@@ -164,7 +164,7 @@ internal static class AndroidUpdateInstaller
 
     internal static bool CanInstallFromThisSource()
     {
-        if (Build.VERSION.SdkInt < BuildVersionCodes.O)
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
         {
             return true;
         }
@@ -175,6 +175,11 @@ internal static class AndroidUpdateInstaller
 
     internal static void OpenInstallPermissionSettings()
     {
+        if (!OperatingSystem.IsAndroidVersionAtLeast(26))
+        {
+            return;
+        }
+
         Context context = global::Android.App.Application.Context;
         var intent = new Intent(Settings.ActionManageUnknownAppSources);
         intent.SetData(global::Android.Net.Uri.Parse($"package:{context.PackageName}"));
@@ -189,7 +194,8 @@ internal static class AndroidUpdateInstaller
         global::Android.Net.Uri apkUri = AndroidX.Core.Content.FileProvider.GetUriForFile(
             context,
             authority,
-            new Java.IO.File(apkPath));
+            new Java.IO.File(apkPath))
+            ?? throw new IOException("Android could not create a content URI for the downloaded APK.");
         var intent = new Intent(Intent.ActionView);
         intent.SetDataAndType(apkUri, "application/vnd.android.package-archive");
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.NewTask);

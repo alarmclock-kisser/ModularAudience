@@ -316,7 +316,7 @@ public class CustomSynth
         var result = compiler.Compile(code);
         Assert.IsTrue(result.IsSuccess);
 
-        var rawSynth = new CustomInstrumentSynth(descriptor, result.Assembly);
+        var rawSynth = new CustomInstrumentSynth(descriptor, result.Assembly!);
         var safeSynth = new SynthSandboxDecorator(rawSynth);
 
         var buffer = new float[5];
@@ -353,7 +353,7 @@ public class CustomSynth
         var result = compiler.Compile(code);
         Assert.IsTrue(result.IsSuccess);
 
-        var synth = new CustomInstrumentSynth(descriptor, result.Assembly);
+        var synth = new CustomInstrumentSynth(descriptor, result.Assembly!);
         var safeSynth = new SynthSandboxDecorator(synth);
 
         int frames = 1000;

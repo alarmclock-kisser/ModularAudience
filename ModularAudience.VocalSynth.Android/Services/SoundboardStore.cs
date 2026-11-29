@@ -343,17 +343,20 @@ internal sealed class SoundboardStore
         string name,
         CancellationToken cancellationToken)
     {
-        if (Build.VERSION.SdkInt >= BuildVersionCodes.Q)
+        if (OperatingSystem.IsAndroidVersionAtLeast(29))
         {
             ContentResolver resolver = global::Android.App.Application.Context.ContentResolver!;
             var values = new ContentValues();
-            values.Put(MediaStore.MediaColumns.DisplayName, $"{id:N}-{SafeFileName(name)}.wav");
-            values.Put(MediaStore.MediaColumns.MimeType, "audio/wav");
+            values.Put(MediaStore.IMediaColumns.DisplayName, $"{id:N}-{SafeFileName(name)}.wav");
+            values.Put(MediaStore.IMediaColumns.MimeType, "audio/wav");
             values.Put(
-                MediaStore.Audio.Media.InterfaceConsts.RelativePath,
+                MediaStore.IMediaColumns.RelativePath,
                 global::Android.OS.Environment.DirectoryMusic + "/ModularAudience");
-            values.Put(MediaStore.MediaColumns.IsPending, 1);
-            global::Android.Net.Uri? uri = resolver.Insert(MediaStore.Audio.Media.ExternalContentUri, values);
+            values.Put(MediaStore.IMediaColumns.IsPending, 1);
+            global::Android.Net.Uri? uri = resolver.Insert(
+                MediaStore.Audio.Media.ExternalContentUri
+                    ?? throw new IOException("Android could not determine the external Music content URI."),
+                values);
             if (uri == null)
             {
                 throw new IOException("Android could not create the WAV in Music/ModularAudience.");
@@ -366,7 +369,7 @@ internal sealed class SoundboardStore
                 await using FileStream input = File.OpenRead(temporaryPath);
                 await input.CopyToAsync(output, cancellationToken);
                 values.Clear();
-                values.Put(MediaStore.MediaColumns.IsPending, 0);
+                values.Put(MediaStore.IMediaColumns.IsPending, 0);
                 resolver.Update(uri, values, null, null);
                 return uri.ToString();
             }
@@ -397,7 +400,11 @@ internal sealed class SoundboardStore
     {
         if (location.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
         {
-            global::Android.Net.Uri uri = global::Android.Net.Uri.Parse(location);
+            if (global::Android.Net.Uri.Parse(location) is not global::Android.Net.Uri uri)
+            {
+                return null;
+            }
+
             return global::Android.App.Application.Context.ContentResolver?.OpenInputStream(uri);
         }
         return File.Exists(location) ? File.OpenRead(location) : null;
@@ -407,7 +414,11 @@ internal sealed class SoundboardStore
     {
         if (location.StartsWith("content:", StringComparison.OrdinalIgnoreCase))
         {
-            global::Android.Net.Uri uri = global::Android.Net.Uri.Parse(location);
+            if (global::Android.Net.Uri.Parse(location) is not global::Android.Net.Uri uri)
+            {
+                return;
+            }
+
             global::Android.App.Application.Context.ContentResolver?.Delete(uri, null, null);
         }
         else if (File.Exists(location))

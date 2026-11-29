@@ -194,21 +194,17 @@ internal sealed class SoundboardEditorPage : ContentPage
         Label value = new() { Text = slider.Value.ToString(valueFormat, System.Globalization.CultureInfo.InvariantCulture), WidthRequest = 54 };
         slider.ValueChanged += (_, args) =>
             value.Text = args.NewValue.ToString(valueFormat, System.Globalization.CultureInfo.InvariantCulture);
+        Grid labelAndValue = new()
+        {
+            ColumnDefinitions = { new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto) },
+        };
+        labelAndValue.Children.Add(new Label { Text = title });
+        Grid.SetColumn(value, 1);
+        labelAndValue.Children.Add(value);
         return new VerticalStackLayout
         {
             Spacing = 0,
-            Children =
-            {
-                new HorizontalStackLayout
-                {
-                    Children =
-                    {
-                        new Label { Text = title, HorizontalOptions = LayoutOptions.FillAndExpand },
-                        value,
-                    },
-                },
-                slider,
-            },
+            Children = { labelAndValue, slider },
         };
     }
 

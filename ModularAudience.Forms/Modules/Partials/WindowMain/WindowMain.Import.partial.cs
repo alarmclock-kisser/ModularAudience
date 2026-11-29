@@ -607,7 +607,23 @@ namespace ModularAudience.Forms
                 var track = LastSelectedTrackView?.OriginalAudio ?? CollectionViews.LastOrDefault(cv => cv != null && !cv.IsDisposed)?.AudioC.Audios.LastOrDefault();
                 if (track != null)
                 {
-                    track.ReplaceWith(await TimeStretcher.TimeStretchAllThreadsAsync(track, this._importStretchSettings.ChunkSize, this._importStretchSettings.Overlap, this._importStretchSettings.StretchFactor, false, 0.8f, this._importStretchSettings.Threads, null, this._importStretchSettings.Offload, true));
+                    PlaylistStretchSettings settings = this._importStretchSettings;
+                    DjImportTargetPolicy? policy = this._djImportTarget;
+                    float sourceBpm = policy != null && !policy.PreferTagBpm ? 0f : track.Bpm;
+                    if (sourceBpm <= 0) sourceBpm = track.ScannedBpm;
+                    if (sourceBpm <= 0 && (policy == null || policy.ScanFallback))
+                    {
+                        sourceBpm = (float)await BeatScanner.ScanBpmAsync(track).ConfigureAwait(false);
+                        track.ScannedBpm = sourceBpm;
+                    }
+                    float factor = sourceBpm > 0 && settings.TargetBpm > 0
+                        ? sourceBpm / settings.TargetBpm
+                        : settings.StretchFactor > 0 ? settings.StretchFactor : 1f;
+                    if (factor < 0.5f) factor *= 2f;
+                    track.ReplaceWith(await TimeStretcher.TimeStretchAllThreadsAsync(
+                        track, settings.ChunkSize, settings.Overlap, factor, false, 0.8f,
+                        settings.Threads, null, settings.Offload,
+                        policy?.Channeled ?? settings.Channeled).ConfigureAwait(false));
                 }
             }
         }
@@ -618,7 +634,8 @@ namespace ModularAudience.Forms
             if (this.timeStretchImportedToToolStripMenuItem.Checked)
             {
                 this.timeStretchImportedToToolStripMenuItem.Checked = false;
-                this._playlistStretchSettings = null;
+                this._importStretchSettings = null;
+                this._djImportTarget = null;
                 this.timeStretchImportedToToolStripMenuItem.Text = "⏱ Timestretch each...";
                 LogManager.Log("Playlist auto-timestretch disabled.");
                 return;

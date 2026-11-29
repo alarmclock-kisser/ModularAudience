@@ -21,7 +21,7 @@ namespace ModularAudience.Forms
             this.InitializeComponent();
         }
 
-        private async void button_install_Click(object sender, EventArgs e)
+        private async void button_install_Click(object? sender, EventArgs e)
         {
             this.button_install.Enabled = false;
             this.button_cancel.Enabled = true;
@@ -87,12 +87,12 @@ namespace ModularAudience.Forms
             }
         }
 
-        private void button_cancel_Click(object sender, EventArgs e)
+        private void button_cancel_Click(object? sender, EventArgs e)
         {
             this._cts.Cancel();
         }
 
-        private void button_done_Click(object sender, EventArgs e)
+        private void button_done_Click(object? sender, EventArgs e)
         {
             this.DialogResult = DialogResult.OK;
             this.Close();
@@ -106,7 +106,7 @@ namespace ModularAudience.Forms
 
         #region Windows Form Designer generated code
 
-        private IContainer components = null;
+
 
         private void InitializeComponent()
         {
@@ -195,12 +195,12 @@ namespace ModularAudience.Forms
             this.ResumeLayout(false);
         }
 
-        private System.Windows.Forms.Label label_info;
-        private System.Windows.Forms.Label label_status;
-        private System.Windows.Forms.ProgressBar progressBar_install;
-        private System.Windows.Forms.Button button_install;
-        private System.Windows.Forms.Button button_cancel;
-        private System.Windows.Forms.Button button_done;
+        private System.Windows.Forms.Label label_info = null!;
+        private System.Windows.Forms.Label label_status = null!;
+        private System.Windows.Forms.ProgressBar progressBar_install = null!;
+        private System.Windows.Forms.Button button_install = null!;
+        private System.Windows.Forms.Button button_cancel = null!;
+        private System.Windows.Forms.Button button_done = null!;
 
         #endregion
     }

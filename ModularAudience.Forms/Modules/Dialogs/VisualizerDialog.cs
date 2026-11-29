@@ -77,6 +77,7 @@ namespace ModularAudience.Forms
             this.Audio = audio;
             this.InitializeComponent();
             this.InitializeDialogValues();
+            this.InitializeStudioUi();
             this.Text = "Visualizer Renderer - '" + audio.Name + "'";
             PreviewBackColor = this.button_backColor.BackColor;
         }
@@ -126,18 +127,8 @@ namespace ModularAudience.Forms
             this.comboBox_codecPreset.DisplayMember = nameof(NvencVideoRenderer.PresetEntry.DisplayName);
             this.comboBox_codecPreset.ValueMember = nameof(NvencVideoRenderer.PresetEntry.Options);
 
-            // Visualizer selectors
-            this.comboBox_mode.DataSource = AudioVisualizerProcessor.GetVisualizerModes();
-            this.comboBox_visPreset.DataSource = AudioVisualizerProcessor.GetVisualizerPresets();
-
-            // IMPORTANT: allow "nothing selected" so old call can be used
-            this.comboBox_mode.SelectedIndex = -1;
-            this.comboBox_visPreset.SelectedIndex = -1;
-
-            // Keep your placeholder text from Designer (Select Mode. / Select Preset.)
-            this.comboBox_mode.Text = "Select Mode.";
-            this.comboBox_visPreset.Text = "Select Preset.";
-
+            // Visualizer selectors are initialized in InitializeStudioUi() so
+            // preset/mode/shape/theme always resolve through one config.
 
             this.numericUpDown_threads.Maximum = Environment.ProcessorCount;
             this.numericUpDown_threads.Value = this.numericUpDown_threads.Maximum - 1;
@@ -391,75 +382,20 @@ namespace ModularAudience.Forms
 
                 // --- 4) PRODUCER: BGRA FRAMES ---
 
-                var selectedPreset = this.comboBox_visPreset.SelectedItem is VisualizerPreset vp
-                    ? vp
-                    : (VisualizerPreset?) null;
+                // One normalized config drives render and preview alike.
+                var config = this.BuildConfigFromUi();
 
-                var selectedMode = this.comboBox_mode.SelectedItem is VisualizerMode vm
-                    ? vm
-                    : (VisualizerMode?) null;
-
-                // UI amplification (percent -> factor)
-                float uiAmp = (float) (this.numericUpDown_amplification.Value / 100.0m);
-
-                // Build options from preset (if any)
-                VisualizerOptions? visOpt = selectedPreset is { } p
-                    ? AudioVisualizerProcessor.GetOptionsForPreset(p)
-                    : null;
-
-                // helper: if only preset selected, choose a sensible default mode
-                static VisualizerMode DefaultModeForPreset(VisualizerPreset? p) => p switch
-                {
-                    VisualizerPreset.Bars_Punchy => VisualizerMode.Bars,
-                    VisualizerPreset.Spectrum_Smooth => VisualizerMode.SpectrumBars,
-                    VisualizerPreset.Radial_Vaporwave => VisualizerMode.RadialWave,
-                    VisualizerPreset.PeakMeter_Broadcast => VisualizerMode.PeakMeter,
-                    VisualizerPreset.Waveform_Default => VisualizerMode.Waveform,
-                    VisualizerPreset.Default => VisualizerMode.Waveform,
-                    _ => VisualizerMode.Waveform
-                };
-
-                ChannelReader<FramePacket> reader;
-                int frameCount;
-
-                if (selectedPreset is null && selectedMode is null)
-                {
-                    // OLD overload // Please add params for graphColor, backColor, int thickness, float threshold
-                    (reader, frameCount) = AudioVisualizerProcessor.RenderVisualizerFramesBgraChannel(
-                        audio,
-                        width,
-                        height,
-                        frameRate,
-                        amplification: uiAmp,
-                        graphColor: this.button_colorGraph.BackColor,
-                        backColor: this.button_backColor.BackColor,
-                        thickness: (int) this.numericUpDown_thickness.Value,
-                        threshold: (float) (this.numericUpDown_threshold.Value),
-                        maxWorkers: this.MaxWorkers,
-                        channelCapacity: 0,
-                        overlayStrings: this.OverlayStrings,
-                        progress: renderProgress,
-                        ct: token);
-                }
-                else
-                {
-                    // NEW overload
-                    var modeToUse = selectedMode ?? DefaultModeForPreset(selectedPreset);
-                    var optToUse = (visOpt ?? new VisualizerOptions()) with { Amplification = uiAmp };
-
-                    (reader, frameCount) = AudioVisualizerProcessor.RenderVisualizerFramesBgraChannel(
-                        audio,
-                        width,
-                        height,
-                        mode: modeToUse,
-                        opt: optToUse,
-                        frameRate: frameRate,
-                        maxWorkers: this.MaxWorkers,
-                        channelCapacity: 0,
-                        overlayStrings: this.OverlayStrings,
-                        progress: renderProgress,
-                        ct: token);
-                }
+                var (reader, frameCount) = AudioVisualizerProcessor.RenderVisualizerFramesBgraChannel(
+                    audio,
+                    width,
+                    height,
+                    config: config,
+                    overlayStrings: this.OverlayStrings,
+                    frameRate: frameRate,
+                    maxWorkers: this.MaxWorkers,
+                    channelCapacity: 0,
+                    progress: renderProgress,
+                    ct: token);
 
                 this._totalFrameCount = frameCount;
 
@@ -889,22 +825,23 @@ namespace ModularAudience.Forms
             Size resolution = this.ParsedResolution;
             double frameRate = (double) this.numericUpDown_frameRate.Value;
             NvencOptions enc = ((PresetEntry?) this.comboBox_codecPreset.SelectedItem)?.Options ?? NvencVideoRenderer.CpuPresets.X264_Default;
-            VisualizerOptions? opts = this.comboBox_visPreset.SelectedItem is VisualizerPreset preset ? AudioVisualizerProcessor.GetOptionsForPreset(preset) : null;
-            VisualizerMode? mode = (VisualizerMode?) this.comboBox_mode.SelectedItem;
-            float amp = (float) (this.numericUpDown_amplification.Value / 100.0m);
+            VisualizerConfig config = this.BuildConfigFromUi();
 
             if (ctrlFlag)
             {
-                string paramsInfo = $"Res: {resolution.Width}x{resolution.Height}, FR: {frameRate:F2} fps, Preset: {enc.VideoCodec}, {enc.Preset}, VisualizerOpts: {(opts != null ? "Custom" : "Null")}, Mode: {(mode != null ? mode.ToString() : "Null")}";
+                string paramsInfo = $"Res: {resolution.Width}x{resolution.Height}, FR: {frameRate:F2} fps, Preset: {enc.VideoCodec}, {enc.Preset}\n" +
+                                    $"Mode: {config.Mode}, Shape: {config.Shape}, Theme: {config.Theme}\n" +
+                                    $"Background: {config.Options.BackgroundKind} {config.Options.BackgroundPath}";
                 MessageBox.Show(paramsInfo, "Preview Parameters", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+
 
             if (this.numericUpDown_volume.Value != 100)
             {
                 await selectionObj.NormalizeAsync((float) (this.numericUpDown_volume.Value / 100.0m)).ConfigureAwait(true);
             }
 
-            var dlg = new VisualizerDialogPreview(selectionObj, resolution, frameRate, amp, this.button_colorGraph.BackColor, this.button_backColor.BackColor, (int) this.numericUpDown_thickness.Value, (float) this.numericUpDown_threshold.Value, enc, opts, mode);
+            var dlg = new VisualizerDialogPreview(selectionObj, resolution, frameRate, config, enc);
             dlg.ShowDialog(this);
         }
 
