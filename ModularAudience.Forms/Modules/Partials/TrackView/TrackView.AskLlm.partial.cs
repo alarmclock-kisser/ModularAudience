@@ -30,8 +30,7 @@ namespace ModularAudience.Forms.Modules
             }
 
             var settings = AskLlmSettings.Load();
-            if (string.IsNullOrWhiteSpace(settings.ApiKey) ||
-                string.IsNullOrWhiteSpace(settings.Url) ||
+            if (string.IsNullOrWhiteSpace(settings.Url) ||
                 string.IsNullOrWhiteSpace(settings.Model))
             {
                 using var settingsDialog = new AskLlmSettingsDialog(settings);
@@ -41,6 +40,18 @@ namespace ModularAudience.Forms.Modules
                 }
 
                 settings = AskLlmSettings.Load();
+            }
+
+            if (string.IsNullOrWhiteSpace(settings.ApiKey))
+            {
+                // Never send a request without a key: it would only fail with HTTP 401.
+                LogManager.Log("Ask LLM aborted: no API key is configured.");
+                MessageBox.Show(this,
+                    "No API key is configured. Please add one in the Ask LLM settings.",
+                    "Ask LLM", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                using var settingsDialog = new AskLlmSettingsDialog(settings);
+                settingsDialog.ShowDialog(this);
+                return;
             }
 
             bool hasSelection = this.HasValidSelection();
@@ -167,6 +178,17 @@ namespace ModularAudience.Forms.Modules
             using var httpClient = LlamaHttp.CreateClient(TimeSpan.FromMinutes(5));
             using HttpResponseMessage response = await httpClient.SendAsync(request);
             string body = await response.Content.ReadAsStringAsync();
+
+            if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized &&
+                request.Headers.Authorization?.Parameter?.Length > 0)
+            {
+                // The stored key was sent but rejected - make the cause visible
+                // instead of letting a generic 401 confuse the user.
+                LogManager.Log("Ask LLM: the configured API key was rejected by the server (HTTP 401).");
+                throw new HttpRequestException(
+                    "The server rejected the stored API key (HTTP 401). " +
+                    "Open the Ask LLM settings and verify the key (it may have been revoked or copied incompletely).");
+            }
 
             if (!response.IsSuccessStatusCode)
             {

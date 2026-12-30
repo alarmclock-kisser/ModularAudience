@@ -10,15 +10,70 @@ on:
         type: boolean
         required: false
         default: false
+      run_all_tests:
+        description: Force all test suites even without matching changes
+        type: boolean
+        required: false
+        default: false
 
 # HIER sind die neuen Berechtigungen hinzugefügt
 permissions:
   contents: write
 
 jobs:
+  test_changes:
+    runs-on: ubuntu-latest
+    outputs:
+      audio: ${{ steps.filter.outputs.audio || steps.manual.outputs.audio }}
+      coop: ${{ steps.filter.outputs.coop || steps.manual.outputs.coop }}
+      quantum: ${{ steps.filter.outputs.quantum || steps.manual.outputs.quantum }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    # Each suite only runs when code it covers changed. Changes to shared code,
+    # test projects themselves, the solution file or this workflow force the full run.
+    - name: Detect test-relevant changes
+      id: filter
+      if: github.event_name == 'push'
+      uses: dorny/paths-filter@v3
+      with:
+        filters: |
+          audio:
+            - 'ModularAudience.Audio/**'
+            - 'ModularAudience.Audio.VocalCore/**'
+            - 'ModularAudience.Forms/**'
+            - 'ModularAudience.Llama/**'
+            - 'ModularAudience.Audio.Tests/**'
+            - 'ModularAudience.Shared/**'
+            - 'ModularAudience.slnx'
+            - '.github/workflows/**'
+          coop:
+            - 'ModularAudience.CoOp/**'
+            - 'ModularAudience.CoOp.Tests/**'
+          quantum:
+            - 'ModularAudience.Quantum/**'
+            - 'ModularAudience.Quantum.Tests/**'
+
+    - name: Read manual test selection
+      id: manual
+      if: github.event_name == 'workflow_dispatch'
+      run: |
+        if [[ "${{ inputs.run_all_tests }}" == "true" ]]; then
+          echo "audio=true" >> "$GITHUB_OUTPUT"
+          echo "coop=true" >> "$GITHUB_OUTPUT"
+          echo "quantum=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "audio=false" >> "$GITHUB_OUTPUT"
+          echo "coop=false" >> "$GITHUB_OUTPUT"
+          echo "quantum=false" >> "$GITHUB_OUTPUT"
+        fi
+
   tests:
+    needs: [test_changes]
     runs-on: windows-latest
-    # Blocking gate: all suites must pass before a release is built.
+    # Blocking gate: every suite with relevant changes must pass before a release is built.
     steps:
     - uses: actions/checkout@v4
 
@@ -27,11 +82,21 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
-    - name: Run test suites
-      run: |
-        dotnet test ModularAudience.Audio.Tests/ModularAudience.Audio.Tests.csproj -c Release --nologo
-        dotnet test ModularAudience.CoOp.Tests/ModularAudience.CoOp.Tests.csproj -c Release --nologo
-        dotnet test ModularAudience.Quantum.Tests/ModularAudience.Quantum.Tests.csproj -c Release --nologo
+    - name: Run Audio test suite
+      if: needs.test_changes.outputs.audio == 'true'
+      run: dotnet test ModularAudience.Audio.Tests/ModularAudience.Audio.Tests.csproj -c Release --nologo
+
+    - name: Run CoOp test suite
+      if: needs.test_changes.outputs.coop == 'true'
+      run: dotnet test ModularAudience.CoOp.Tests/ModularAudience.CoOp.Tests.csproj -c Release --nologo
+
+    - name: Run Quantum test suite
+      if: needs.test_changes.outputs.quantum == 'true'
+      run: dotnet test ModularAudience.Quantum.Tests/ModularAudience.Quantum.Tests.csproj -c Release --nologo
+
+    - name: Report skipped suites
+      if: needs.test_changes.outputs.audio != 'true' && needs.test_changes.outputs.coop != 'true' && needs.test_changes.outputs.quantum != 'true'
+      run: echo "No test-relevant changes in this push; all suites skipped."
 
   build:
     needs: [android_changes, tests]

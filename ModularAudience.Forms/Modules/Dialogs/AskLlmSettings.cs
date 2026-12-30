@@ -49,6 +49,8 @@ public sealed class AskLlmSettings
         }
         catch (CryptographicException)
         {
+            // The key blob belongs to another Windows user/machine or is corrupt;
+            // the request will be blocked with a clear warning until re-entered.
             result.ApiKey = "";
         }
         return result;
@@ -58,7 +60,14 @@ public sealed class AskLlmSettings
     {
         path ??= SettingsPath;
         Normalize();
-        ProtectedApiKey = Protector.Protect(LlamaHttp.NormalizeApiKey(ApiKey));
+
+        // A blank key field must not wipe an already stored key: the settings dialog
+        // pre-fills the decrypted key, so an empty field here means "unchanged".
+        string normalizedKey = LlamaHttp.NormalizeApiKey(ApiKey);
+        if (normalizedKey.Length > 0 || this.ProtectedApiKey.Length == 0)
+        {
+            ProtectedApiKey = Protector.Protect(normalizedKey);
+        }
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
