@@ -834,17 +834,15 @@ namespace ModularAudience.Forms
             }
 
             int index = this.listBox_audios.IndexFromPoint(e.Location);
-            if (index == ListBox.NoMatches)
+            if (index == ListBox.NoMatches || index < 0 || index >= this.listBox_audios.Items.Count)
             {
                 return;
             }
 
-            if (this.listBox_audios.SelectedIndices.Count != 1)
-            {
-                return;
-            }
-
-            if (index != this.listBox_audios.SelectedIndex)
+            // In MultiExtended mode, SelectedIndex can throw while selection is mutating.
+            // Use SelectedIndices snapshot instead.
+            int selectedCount = this.listBox_audios.SelectedIndices.Count;
+            if (selectedCount != 1 || this.listBox_audios.SelectedIndices[0] != index)
             {
                 return;
             }
@@ -857,12 +855,41 @@ namespace ModularAudience.Forms
                 }
             }
 
-            WindowMainStaticHelpers.UnselectAll(WindowMain.CollectionViews, this);
+            try
+            {
+                WindowMainStaticHelpers.UnselectAll(WindowMain.CollectionViews, this);
+            }
+            catch (Exception ex)
+            {
+                LogManager.Log("UnselectAll after audio click failed: " + ex.Message);
+            }
         }
 
         internal void UnselectAll()
         {
-            this.listBox_audios.Invoke(new Action(this.listBox_audios.ClearSelected));
+            if (this.IsDisposed || this.Disposing || !this.IsHandleCreated)
+            {
+                return;
+            }
+
+            try
+            {
+                if (this.InvokeRequired)
+                {
+                    this.BeginInvoke(new Action(this.UnselectAll));
+                    return;
+                }
+
+                this.listBox_audios.ClearSelected();
+            }
+            catch (ObjectDisposedException)
+            {
+                // Window closing race.
+            }
+            catch (InvalidOperationException)
+            {
+                // Handle/lifecycle race.
+            }
         }
 
         private async void Form_DoubleClick(object? sender, EventArgs e)
@@ -908,7 +935,7 @@ namespace ModularAudience.Forms
             }
             finally
             {
-                WindowMainStaticHelpers.UnselectAll(WindowMain.CollectionViews, this);
+                try { WindowMainStaticHelpers.UnselectAll(WindowMain.CollectionViews, this); } catch { }
                 this.listBox_audios.EndUpdate();
             }
         }
