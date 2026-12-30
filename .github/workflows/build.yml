@@ -16,8 +16,28 @@ permissions:
   contents: write
 
 jobs:
+  tests:
+    runs-on: windows-latest
+    # Non-blocking for now: 3 known failures in Audio.Tests (PlaylistEngine RAM
+    # preparation NullReference x2, InstrumentSampleSynth "Custom Instrument"
+    # audibility assert). Flip continue-on-error to false once they are fixed.
+    continue-on-error: true
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+
+    - name: Run test suites
+      run: |
+        dotnet test ModularAudience.Audio.Tests/ModularAudience.Audio.Tests.csproj -c Release --nologo
+        dotnet test ModularAudience.CoOp.Tests/ModularAudience.CoOp.Tests.csproj -c Release --nologo
+        dotnet test ModularAudience.Quantum.Tests/ModularAudience.Quantum.Tests.csproj -c Release --nologo
+
   build:
-    needs: [android_changes]
+    needs: [android_changes, tests]
     runs-on: windows-latest
 
     steps:
