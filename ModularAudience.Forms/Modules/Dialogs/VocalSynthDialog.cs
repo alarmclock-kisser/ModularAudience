@@ -312,11 +312,17 @@ public sealed partial class VocalSynthDialog : Form
         emphasisBtn.Click += (_, _) => OpenEmphasisDialog();
         designProfileBtn.Click += (_, _) => OpenDesignerDialog();
 
-        debounce.Tick += async (_, _) => { debounce.Stop(); await RenderAsync(); };
+        debounce.Tick += async (_, _) =>
+        {
+            debounce.Stop();
+            try { await RenderAsync(); }
+            catch (Exception ex) { LogManager.Log("VocalSynth render failed:", ex); }
+        };
         syllablePreviewDebounce.Tick += async (_, _) =>
         {
             syllablePreviewDebounce.Stop();
-            await RefreshSyllablePreviewAsync();
+            try { await RefreshSyllablePreviewAsync(); }
+            catch (Exception ex) { LogManager.Log("Syllable preview refresh failed:", ex); }
         };
         playbackTimer.Tick += (_, _) => PlaybackTimerTick();
         FormClosing += (_, _) =>

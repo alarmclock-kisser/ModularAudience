@@ -52,6 +52,21 @@ namespace ModularAudience.Forms
             // Install the configured logger so all LogManager/LogCollection calls go to it.
             LogManager.Configure(logger);
 
+            // Global exception safety net: log everything and show a copyable dialog
+            // instead of letting async void handlers or stray background exceptions
+            // kill the process silently.
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (_, args) => ReportUnhandledException(args.Exception, "UI thread");
+            AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+                ReportUnhandledException(
+                    args.ExceptionObject as Exception ?? new Exception(args.ExceptionObject?.ToString() ?? "Unknown failure"),
+                    "AppDomain");
+            TaskScheduler.UnobservedTaskException += (_, args) =>
+            {
+                try { LogManager.Log("Unobserved task exception:", args.Exception); } catch { }
+                args.SetObserved();
+            };
+
             // Configure services
             var services = new ServiceCollection();
             services.AddSingleton<IRollingFileMemoryLogger>(logger);
@@ -88,6 +103,25 @@ namespace ModularAudience.Forms
                 await ApplicationUpdater.CheckAtStartupAsync(window);
             };
             Application.Run(window);
+        }
+
+        /// <summary>
+        /// Logs an unhandled exception and shows a copyable dialog so nothing is lost
+        /// when the app would otherwise crash silently.
+        /// </summary>
+        private static void ReportUnhandledException(Exception ex, string source)
+        {
+            try { LogManager.Log($"Unhandled exception ({source}):", ex); } catch { }
+
+            try
+            {
+                MessageBox.Show(
+                    ex.ToString(),
+                    "ModularAudience - Unhandled Exception",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
+            catch { }
         }
 
         private static void EnsureAppSettingsFile()

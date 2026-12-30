@@ -13,7 +13,12 @@ public sealed partial class MixTrackView
     private void InitializeLiveMixer()
     {
         this.liveUpdateTimer.Interval = 25;
-        this.liveUpdateTimer.Tick += async (_, _) => { this.liveUpdateTimer.Stop(); await this.FlushLiveGainMixAsync(); };
+        this.liveUpdateTimer.Tick += async (_, _) =>
+        {
+            this.liveUpdateTimer.Stop();
+            try { await this.FlushLiveGainMixAsync(); }
+            catch (Exception ex) { LogManager.Log("Live gain mix flush failed:", ex); }
+        };
     }
     private void RequestLiveGainMix()
     {

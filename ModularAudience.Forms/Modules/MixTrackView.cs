@@ -249,7 +249,8 @@ public sealed partial class MixTrackView : Form
         tempoDebounce.Tick += async (_, _) =>
         {
             tempoDebounce.Stop();
-            await RequestMixTempoChangeAsync((double)bpm.Value);
+            try { await RequestMixTempoChangeAsync((double)bpm.Value); }
+            catch (Exception ex) { LogManager.Log("Mix tempo change failed:", ex); }
         };
         division.SelectedIndexChanged += (_, _) => { if (!restoring) { Arrangement.SnapDivision = 1 << division.SelectedIndex; Changed(); } };
         snap.CheckedChanged += (_, _) => { if (!restoring) { Arrangement.Snap = snap.Checked; Changed(); } };
@@ -271,7 +272,12 @@ public sealed partial class MixTrackView : Form
             Arrangement.Visual.HorizontalScrollSeconds = ViewStart;
         };
         vertical.ValueChanged += (_, _) => { canvas.Invalidate(); Arrangement.Visual.FirstVisibleTrack = vertical.Value; };
-        projectSaveTimer.Tick += async (_, _) => { projectSaveTimer.Stop(); await FlushProjectSaveAsync(); };
+        projectSaveTimer.Tick += async (_, _) =>
+        {
+            projectSaveTimer.Stop();
+            try { await FlushProjectSaveAsync(); }
+            catch (Exception ex) { LogManager.Log("Project save flush failed:", ex); }
+        };
         pasteHoldTimer.Tick += (_, _) => ShowClipboardHistory(); KeyUp += PasteKeyUp;
         Deactivate += (_, _) => { pasteHoldTimer.Stop(); pasteHoldTracking = false; pasteKeyDown = false; };
         canvas.Paint += PaintTimeline; canvas.MouseDown += MouseDownTimeline; canvas.MouseMove += MouseMoveTimeline; canvas.MouseUp += MouseUpTimeline;

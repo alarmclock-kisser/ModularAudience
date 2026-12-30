@@ -156,7 +156,13 @@ namespace ModularAudience.Forms.Modules
 
             this.frameTimer = new Timer();
             this.UpdateFrameTimerInterval();
-            this.frameTimer.Tick += async (_, __) => await this.FrameTickAsync();
+            this.frameTimer.Tick += async (_, __) =>
+            {
+                // Log-only guard: a transient frame failure must not crash the app
+                // or spam modal dialogs at frame-timer frequency.
+                try { await this.FrameTickAsync(); }
+                catch (Exception ex) { LogManager.Log("TrackView frame tick failed:", ex); }
+            };
             this.frameTimer.Start();
 
             this.Shown += (_, __) =>

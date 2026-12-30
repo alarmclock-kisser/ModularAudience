@@ -169,7 +169,11 @@ namespace ModularAudience.Forms
         private async Task BeginRecordingAsync(TimeSpan preRoll)
         {
             this.recordingTimer = new System.Windows.Forms.Timer { Interval = 500 };
-            this.recordingTimer.Tick += async (s, ev) => await this.RecordingTimer_TickAsync();
+            this.recordingTimer.Tick += async (s, ev) =>
+            {
+                try { await this.RecordingTimer_TickAsync(); }
+                catch (Exception ex) { LogManager.Log("Recording timer tick failed:", ex); }
+            };
             this.recordingTimer.Start();
 
             string recordDir = this.AudioC.RecordPath;

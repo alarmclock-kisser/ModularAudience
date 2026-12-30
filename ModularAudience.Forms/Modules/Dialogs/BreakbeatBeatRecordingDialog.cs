@@ -110,30 +110,38 @@ internal sealed partial class BreakbeatBeatRecordingDialog : Form
 
     private async void timer_recording_Tick(object? sender, EventArgs e)
     {
-        MicrophoneAudioCapture? activeCapture = this.capture;
-        if (activeCapture is null)
+        try
         {
-            return;
-        }
+            MicrophoneAudioCapture? activeCapture = this.capture;
+            if (activeCapture is null)
+            {
+                return;
+            }
 
-        if (activeCapture.Failure is Exception failure)
+            if (activeCapture.Failure is Exception failure)
+            {
+                this.timer_recording.Stop();
+                this.button_stop.Enabled = false;
+                this.label_status.Text = "Microphone recording failed.";
+                await this.StopCaptureAsync();
+                MessageBox.Show(this, "Microphone recording failed: " + failure.Message,
+                    "Record Beat", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            this.label_elapsed.Text = $"Recording time: {this.recordingClock.Elapsed:mm\\:ss\\.fff}";
+            float peak = activeCapture.PeakLevel;
+            this.progressBar_inputLevel.Value = Math.Clamp(
+                (int)Math.Round(peak * this.progressBar_inputLevel.Maximum),
+                this.progressBar_inputLevel.Minimum,
+                this.progressBar_inputLevel.Maximum);
+            this.label_inputLevel.Text = $"Mic level {peak:P0}";
+        }
+        catch (Exception ex)
         {
-            this.timer_recording.Stop();
-            this.button_stop.Enabled = false;
-            this.label_status.Text = "Microphone recording failed.";
-            await this.StopCaptureAsync();
-            MessageBox.Show(this, "Microphone recording failed: " + failure.Message,
-                "Record Beat", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return;
+            // Log-only guard: async void would otherwise crash the process on any failure.
+            LogManager.Log("Recording timer tick failed:", ex);
         }
-
-        this.label_elapsed.Text = $"Recording time: {this.recordingClock.Elapsed:mm\\:ss\\.fff}";
-        float peak = activeCapture.PeakLevel;
-        this.progressBar_inputLevel.Value = Math.Clamp(
-            (int)Math.Round(peak * this.progressBar_inputLevel.Maximum),
-            this.progressBar_inputLevel.Minimum,
-            this.progressBar_inputLevel.Maximum);
-        this.label_inputLevel.Text = $"Mic level {peak:P0}";
     }
 
     private void button_stop_Click(object? sender, EventArgs e)
