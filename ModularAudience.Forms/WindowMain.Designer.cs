@@ -31,10 +31,10 @@
             components = new System.ComponentModel.Container();
             button_import = new Button();
             button_browse = new Button();
-            contextMenuStrip_main = new ContextMenuStrip(components);
+            contextMenuStrip_main = new ModularAudience.Forms.Hints.AppContextMenuStrip(components);
             toolStripMenuItem_checkForUpdates = new ToolStripMenuItem();
             toolStripSeparator_updates = new ToolStripSeparator();
-            contextMenuStrip_playlist = new ContextMenuStrip(components);
+            contextMenuStrip_playlist = new ModularAudience.Forms.Hints.AppContextMenuStrip(components);
             toolStripMenuItem_playPause = new ToolStripMenuItem();
             toolStripMenuItem_prev = new ToolStripMenuItem();
             toolStripMenuItem_skip = new ToolStripMenuItem();
@@ -52,22 +52,23 @@
             toolStripMenuItem_autoEnqueueOne = new ToolStripMenuItem();
             toolStripSeparator_llmDj = new ToolStripSeparator();
             toolStripMenuItem_addLlmDj = new ToolStripMenuItem();
-            toolTip_playlist = new ToolTip(components);
-            toolTip_playlistInfo = new ToolTip(components);
-            button_playlist = new Button();
+            toolTip_playlist = new ModularAudience.Forms.Hints.AppToolTip(components);
             button_random = new Button();
-            contextMenuStrip_random = new ContextMenuStrip(components);
+            contextMenuStrip_random = new ModularAudience.Forms.Hints.AppContextMenuStrip(components);
             timeStretchImportedToToolStripMenuItem = new ToolStripMenuItem();
             button_record = new Button();
-            contextMenuStrip_record = new ContextMenuStrip(components);
+            contextMenuStrip_record = new ModularAudience.Forms.Hints.AppContextMenuStrip(components);
             toolStripMenuItem_recordMinus1 = new ToolStripMenuItem();
             toolStripMenuItem_recordMinus2 = new ToolStripMenuItem();
             toolStripMenuItem_recordMinus3 = new ToolStripMenuItem();
             toolStripMenuItem_recordMinus4 = new ToolStripMenuItem();
             toolStripMenuItem_recordMinus5 = new ToolStripMenuItem();
             button_newTrack = new Button();
-            contextMenuStrip_newTrack = new ContextMenuStrip(components);
+            contextMenuStrip_newTrack = new ModularAudience.Forms.Hints.AppContextMenuStrip(components);
             toolStripMenuItem_browseYoutube = new ToolStripMenuItem();
+            button_breakbeatArchitect = new Button();
+            toolTip_playlistInfo = new ModularAudience.Forms.Hints.AppToolTip(components);
+            button_playlist = new Button();
             button_scanBpm = new Button();
             textBox_scanBpmResult = new TextBox();
             textBox_scanTimingResult = new TextBox();
@@ -85,9 +86,7 @@
             textBox_info = new TextBox();
             textBox_recordingTime = new TextBox();
             label_stopRecordInfo = new Label();
-            button_copyLog = new Button();
-            listBox_log = new ListBox();
-            button_breakbeatArchitect = new Button();
+            button_toggleLogs = new Button();
             button_pitchShift = new Button();
             button_applyCloseAll = new Button();
             checkBox_structure = new CheckBox();
@@ -135,72 +134,76 @@
             // 
             contextMenuStrip_main.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_checkForUpdates, toolStripSeparator_updates });
             contextMenuStrip_main.Name = "contextMenuStrip_main";
+            contextMenuStrip_main.Size = new Size(248, 32);
             contextMenuStrip_main.Opening += contextMenuStrip_main_Opening;
             // 
             // toolStripMenuItem_checkForUpdates
             // 
             toolStripMenuItem_checkForUpdates.Checked = true;
+            toolStripMenuItem_checkForUpdates.CheckState = CheckState.Checked;
             toolStripMenuItem_checkForUpdates.Name = "toolStripMenuItem_checkForUpdates";
+            toolStripMenuItem_checkForUpdates.Size = new Size(247, 22);
             toolStripMenuItem_checkForUpdates.Text = "Check for Updates at Startup: On";
             toolStripMenuItem_checkForUpdates.Click += toolStripMenuItem_checkForUpdates_Click;
             // 
             // toolStripSeparator_updates
             // 
             toolStripSeparator_updates.Name = "toolStripSeparator_updates";
+            toolStripSeparator_updates.Size = new Size(244, 6);
             // 
             // contextMenuStrip_playlist
             // 
             contextMenuStrip_playlist.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_playPause, toolStripMenuItem_prev, toolStripMenuItem_skip, toolStripMenuItem_crossfade, toolStripMenuItem_crossSyncDuration, toolStripMenuItem_shuffle, toolStripMenuItem_clear, toolStripMenuItem_timestretchEach, toolStripMenuItem_countdown, toolStripMenuItem_autoImportWhenEmpty, toolStripSeparator_playlistQueue, toolStripMenuItem_addNext, toolStripMenuItem_enqueueLast, toolStripSeparator_playlistAutoEnqueue, toolStripMenuItem_autoEnqueueOne, toolStripSeparator_llmDj, toolStripMenuItem_addLlmDj });
             contextMenuStrip_playlist.Name = "contextMenuStrip_playlist";
-            contextMenuStrip_playlist.Size = new Size(201, 302);
+            contextMenuStrip_playlist.Size = new Size(211, 330);
             contextMenuStrip_playlist.Opening += contextMenuStrip_playlist_Opening;
             // 
             // toolStripMenuItem_playPause
             // 
             toolStripMenuItem_playPause.Name = "toolStripMenuItem_playPause";
-            toolStripMenuItem_playPause.Size = new Size(200, 22);
+            toolStripMenuItem_playPause.Size = new Size(210, 22);
             toolStripMenuItem_playPause.Text = "Import Tracks ...";
             toolStripMenuItem_playPause.Click += playlistMenu_ImportTracks_Click;
             // 
             // toolStripMenuItem_prev
             // 
             toolStripMenuItem_prev.Name = "toolStripMenuItem_prev";
-            toolStripMenuItem_prev.Size = new Size(200, 22);
+            toolStripMenuItem_prev.Size = new Size(210, 22);
             toolStripMenuItem_prev.Text = "⏮ Rewind / Previous";
             toolStripMenuItem_prev.Click += playlistMenu_Prev_Click;
             // 
             // toolStripMenuItem_skip
             // 
             toolStripMenuItem_skip.Name = "toolStripMenuItem_skip";
-            toolStripMenuItem_skip.Size = new Size(200, 22);
+            toolStripMenuItem_skip.Size = new Size(210, 22);
             toolStripMenuItem_skip.Text = "⏭ Skip Track";
             toolStripMenuItem_skip.Click += playlistMenu_Skip_Click;
             // 
             // toolStripMenuItem_crossfade
             // 
             toolStripMenuItem_crossfade.Name = "toolStripMenuItem_crossfade";
-            toolStripMenuItem_crossfade.Size = new Size(200, 22);
+            toolStripMenuItem_crossfade.Size = new Size(210, 22);
             toolStripMenuItem_crossfade.Text = "≋ Crossfade...";
             toolStripMenuItem_crossfade.Click += toolStripMenuItem_crossfade_Click;
             // 
             // toolStripMenuItem_crossSyncDuration
             // 
             toolStripMenuItem_crossSyncDuration.Name = "toolStripMenuItem_crossSyncDuration";
-            toolStripMenuItem_crossSyncDuration.Size = new Size(200, 22);
+            toolStripMenuItem_crossSyncDuration.Size = new Size(210, 22);
             toolStripMenuItem_crossSyncDuration.Text = "≋ Cross Sync Duration...";
             toolStripMenuItem_crossSyncDuration.Click += toolStripMenuItem_crossSyncDuration_Click;
             // 
             // toolStripMenuItem_shuffle
             // 
             toolStripMenuItem_shuffle.Name = "toolStripMenuItem_shuffle";
-            toolStripMenuItem_shuffle.Size = new Size(200, 22);
+            toolStripMenuItem_shuffle.Size = new Size(210, 22);
             toolStripMenuItem_shuffle.Text = "🔀 Shuffle Remaining";
             toolStripMenuItem_shuffle.Click += playlistMenu_Shuffle_Click;
             // 
             // toolStripMenuItem_clear
             // 
             toolStripMenuItem_clear.Name = "toolStripMenuItem_clear";
-            toolStripMenuItem_clear.Size = new Size(200, 22);
+            toolStripMenuItem_clear.Size = new Size(210, 22);
             toolStripMenuItem_clear.Text = "✖ Clear Playlist";
             toolStripMenuItem_clear.Click += playlistMenu_Clear_Click;
             // 
@@ -208,7 +211,7 @@
             // 
             toolStripMenuItem_timestretchEach.DoubleClickEnabled = true;
             toolStripMenuItem_timestretchEach.Name = "toolStripMenuItem_timestretchEach";
-            toolStripMenuItem_timestretchEach.Size = new Size(200, 22);
+            toolStripMenuItem_timestretchEach.Size = new Size(210, 22);
             toolStripMenuItem_timestretchEach.Text = "⏱ Timestretch each...";
             toolStripMenuItem_timestretchEach.Click += playlistMenu_TimestretchEach_Click;
             toolStripMenuItem_timestretchEach.DoubleClick += toolStripMenuItem_timestretchEach_DoubleClick;
@@ -219,48 +222,46 @@
             toolStripMenuItem_countdown.CheckOnClick = true;
             toolStripMenuItem_countdown.CheckState = CheckState.Checked;
             toolStripMenuItem_countdown.Name = "toolStripMenuItem_countdown";
-            toolStripMenuItem_countdown.Size = new Size(200, 22);
+            toolStripMenuItem_countdown.Size = new Size(210, 22);
             toolStripMenuItem_countdown.Text = "Countdown before play";
             toolStripMenuItem_countdown.Click += playlistMenu_Countdown_Click;
             // 
             // toolStripMenuItem_autoImportWhenEmpty
-            //
+            // 
             toolStripMenuItem_autoImportWhenEmpty.CheckOnClick = true;
-            toolStripMenuItem_autoImportWhenEmpty.Checked = false;
-            toolStripMenuItem_autoImportWhenEmpty.CheckState = CheckState.Unchecked;
             toolStripMenuItem_autoImportWhenEmpty.Name = "toolStripMenuItem_autoImportWhenEmpty";
-            toolStripMenuItem_autoImportWhenEmpty.Size = new Size(200, 22);
+            toolStripMenuItem_autoImportWhenEmpty.Size = new Size(210, 22);
             toolStripMenuItem_autoImportWhenEmpty.Text = "Auto-import when empty";
             toolStripMenuItem_autoImportWhenEmpty.Click += playlistMenu_AutoImportWhenEmpty_Click;
-            //
+            // 
             // toolStripSeparator_playlistQueue
             // 
             toolStripSeparator_playlistQueue.Name = "toolStripSeparator_playlistQueue";
-            toolStripSeparator_playlistQueue.Size = new Size(197, 6);
+            toolStripSeparator_playlistQueue.Size = new Size(207, 6);
             // 
             // toolStripMenuItem_addNext
             // 
             toolStripMenuItem_addNext.Name = "toolStripMenuItem_addNext";
-            toolStripMenuItem_addNext.Size = new Size(200, 22);
+            toolStripMenuItem_addNext.Size = new Size(210, 22);
             toolStripMenuItem_addNext.Text = "Add next";
             toolStripMenuItem_addNext.Click += playlistMenu_AddNext_Click;
             // 
             // toolStripMenuItem_enqueueLast
             // 
             toolStripMenuItem_enqueueLast.Name = "toolStripMenuItem_enqueueLast";
-            toolStripMenuItem_enqueueLast.Size = new Size(200, 22);
+            toolStripMenuItem_enqueueLast.Size = new Size(210, 22);
             toolStripMenuItem_enqueueLast.Text = "Enqueue last";
             toolStripMenuItem_enqueueLast.Click += playlistMenu_EnqueueLast_Click;
             // 
             // toolStripSeparator_playlistAutoEnqueue
             // 
             toolStripSeparator_playlistAutoEnqueue.Name = "toolStripSeparator_playlistAutoEnqueue";
-            toolStripSeparator_playlistAutoEnqueue.Size = new Size(197, 6);
+            toolStripSeparator_playlistAutoEnqueue.Size = new Size(207, 6);
             // 
             // toolStripMenuItem_autoEnqueueOne
             // 
             toolStripMenuItem_autoEnqueueOne.Name = "toolStripMenuItem_autoEnqueueOne";
-            toolStripMenuItem_autoEnqueueOne.Size = new Size(200, 22);
+            toolStripMenuItem_autoEnqueueOne.Size = new Size(210, 22);
             toolStripMenuItem_autoEnqueueOne.Text = "Auto enqueue one";
             toolStripMenuItem_autoEnqueueOne.ToolTipText = "Promote a prepared, non-active track. Ctrl+click or right-click to choose a fallback.";
             toolStripMenuItem_autoEnqueueOne.Click += playlistMenu_AutoEnqueueOne_Click;
@@ -269,12 +270,12 @@
             // toolStripSeparator_llmDj
             // 
             toolStripSeparator_llmDj.Name = "toolStripSeparator_llmDj";
-            toolStripSeparator_llmDj.Size = new Size(197, 6);
+            toolStripSeparator_llmDj.Size = new Size(207, 6);
             // 
             // toolStripMenuItem_addLlmDj
             // 
             toolStripMenuItem_addLlmDj.Name = "toolStripMenuItem_addLlmDj";
-            toolStripMenuItem_addLlmDj.Size = new Size(200, 22);
+            toolStripMenuItem_addLlmDj.Size = new Size(210, 22);
             toolStripMenuItem_addLlmDj.Text = "🤖 Add LLM DJ...";
             toolStripMenuItem_addLlmDj.ToolTipText = "Open the interactive LLM DJ cockpit for this playlist.";
             toolStripMenuItem_addLlmDj.Click += playlistMenu_AddLlmDj_Click;
@@ -285,27 +286,6 @@
             toolTip_playlist.InitialDelay = 500;
             toolTip_playlist.ReshowDelay = 100;
             toolTip_playlist.ShowAlways = true;
-            toolTip_playlistInfo.AlwaysAvailable = true;
-            toolTip_playlistInfo.AutoPopDelay = 10000;
-            toolTip_playlistInfo.InitialDelay = 500;
-            toolTip_playlistInfo.ReshowDelay = 100;
-            toolTip_playlistInfo.ShowAlways = true;
-            // 
-            // button_playlist
-            // 
-            button_playlist.BackColor = Color.FromArgb(255, 224, 192);
-            button_playlist.ContextMenuStrip = contextMenuStrip_playlist;
-            button_playlist.Font = new Font("Segoe UI Semilight", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            button_playlist.Location = new Point(12, 119);
-            button_playlist.Name = "button_playlist";
-            button_playlist.Size = new Size(51, 23);
-            button_playlist.TabIndex = 32;
-            button_playlist.TabStop = false;
-            button_playlist.Text = "\u25B6 List";
-            toolTip_playlistInfo.SetToolTip(button_playlist, "Right-click to configure.\nPlaylist empty.");
-            button_playlist.UseVisualStyleBackColor = false;
-            button_playlist.Click += button_playlist_TogglePlayPause_Click;
-            button_playlist.MouseHover += button_playlist_MouseHover;
             // 
             // button_random
             // 
@@ -413,10 +393,6 @@
             // contextMenuStrip_newTrack
             // 
             contextMenuStrip_newTrack.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_browseYoutube });
-            contextMenuStrip_newTrack.Items.Add(new ToolStripMenuItem("Model Waveform", null, ModelWaveform_Click) { Name = "toolStripMenuItem_modelWaveform" });
-            contextMenuStrip_newTrack.Items.Add(CreateSampleSynthesizerMenu());
-            contextMenuStrip_newTrack.Items.Add(CreateMidiEditorMenuItem(this.OpenCustomMidiEditor));
-            contextMenuStrip_newTrack.Items.Add(CreateVocalSynthMenu());
             contextMenuStrip_newTrack.Name = "contextMenuStrip_newTrack";
             contextMenuStrip_newTrack.Size = new Size(142, 26);
             // 
@@ -426,6 +402,42 @@
             toolStripMenuItem_browseYoutube.Size = new Size(141, 22);
             toolStripMenuItem_browseYoutube.Text = "Browse YT ...";
             toolStripMenuItem_browseYoutube.Click += BrowseYoutube_Click;
+            // 
+            // button_breakbeatArchitect
+            // 
+            button_breakbeatArchitect.Location = new Point(288, 291);
+            button_breakbeatArchitect.Name = "button_breakbeatArchitect";
+            button_breakbeatArchitect.Size = new Size(90, 23);
+            button_breakbeatArchitect.TabIndex = 23;
+            button_breakbeatArchitect.TabStop = false;
+            button_breakbeatArchitect.Text = "Break Beat";
+            toolTip_playlist.SetToolTip(button_breakbeatArchitect, "No tracks selected: open the empty Pattern Editor.\nCtrl+click: open the Pattern Editor with selected tracks.");
+            button_breakbeatArchitect.UseVisualStyleBackColor = true;
+            button_breakbeatArchitect.Click += button_breakbeatArchitect_Click;
+            // 
+            // toolTip_playlistInfo
+            // 
+            toolTip_playlistInfo.AlwaysAvailable = true;
+            toolTip_playlistInfo.AutoPopDelay = 10000;
+            toolTip_playlistInfo.InitialDelay = 500;
+            toolTip_playlistInfo.ReshowDelay = 100;
+            toolTip_playlistInfo.ShowAlways = true;
+            // 
+            // button_playlist
+            // 
+            button_playlist.BackColor = Color.FromArgb(255, 224, 192);
+            button_playlist.ContextMenuStrip = contextMenuStrip_playlist;
+            button_playlist.Font = new Font("Segoe UI Semilight", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            button_playlist.Location = new Point(12, 119);
+            button_playlist.Name = "button_playlist";
+            button_playlist.Size = new Size(51, 23);
+            button_playlist.TabIndex = 32;
+            button_playlist.TabStop = false;
+            button_playlist.Text = "▶ List";
+            toolTip_playlistInfo.SetToolTip(button_playlist, "Right-click to configure.\nPlaylist empty.");
+            button_playlist.UseVisualStyleBackColor = false;
+            button_playlist.Click += button_playlist_TogglePlayPause_Click;
+            button_playlist.MouseHover += button_playlist_MouseHover;
             // 
             // button_scanBpm
             // 
@@ -581,7 +593,7 @@
             // 
             // textBox_info
             // 
-            textBox_info.Font = new Font("Bahnschrift", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            textBox_info.Font = new Font("Bahnschrift", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
             textBox_info.Location = new Point(433, 17);
             textBox_info.Multiline = true;
             textBox_info.Name = "textBox_info";
@@ -612,42 +624,17 @@
             label_stopRecordInfo.Text = "Ctrl-Click to stop rec.";
             label_stopRecordInfo.Visible = false;
             // 
-            // button_copyLog
+            // button_toggleLogs
             // 
-            button_copyLog.Font = new Font("Bahnschrift SemiLight Condensed", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            button_copyLog.Location = new Point(69, 152);
-            button_copyLog.Name = "button_copyLog";
-            button_copyLog.Size = new Size(51, 23);
-            button_copyLog.TabIndex = 34;
-            button_copyLog.TabStop = false;
-            button_copyLog.Text = "Copy Log";
-            button_copyLog.UseVisualStyleBackColor = true;
-            button_copyLog.Click += button_copyLog_Click;
-            // 
-            // listBox_log
-            // 
-            listBox_log.Font = new Font("Bahnschrift Light SemiCondensed", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
-            listBox_log.FormattingEnabled = true;
-            listBox_log.HorizontalScrollbar = true;
-            listBox_log.Location = new Point(131, 9);
-            listBox_log.Name = "listBox_log";
-            listBox_log.Size = new Size(296, 212);
-            listBox_log.TabIndex = 22;
-            listBox_log.TabStop = false;
-            listBox_log.MouseClick += listBox_log_Click;
-            listBox_log.DoubleClick += listBox_log_DoubleClick;
-            // 
-            // button_breakbeatArchitect
-            // 
-            button_breakbeatArchitect.Location = new Point(288, 291);
-            button_breakbeatArchitect.Name = "button_breakbeatArchitect";
-            button_breakbeatArchitect.Size = new Size(90, 23);
-            button_breakbeatArchitect.TabIndex = 23;
-            button_breakbeatArchitect.TabStop = false;
-            button_breakbeatArchitect.Text = "Break Beat";
-            button_breakbeatArchitect.UseVisualStyleBackColor = true;
-            toolTip_playlist.SetToolTip(button_breakbeatArchitect, "No tracks selected: open the empty Pattern Editor.\nCtrl+click: open the Pattern Editor with selected tracks.");
-            button_breakbeatArchitect.Click += button_breakbeatArchitect_Click;
+            button_toggleLogs.Font = new Font("Bahnschrift SemiLight Condensed", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            button_toggleLogs.Location = new Point(69, 152);
+            button_toggleLogs.Name = "button_toggleLogs";
+            button_toggleLogs.Size = new Size(51, 23);
+            button_toggleLogs.TabIndex = 34;
+            button_toggleLogs.TabStop = false;
+            button_toggleLogs.Text = "Show Logs";
+            button_toggleLogs.UseVisualStyleBackColor = true;
+            button_toggleLogs.Click += button_toggleLogs_Click;
             // 
             // button_pitchShift
             // 
@@ -778,7 +765,7 @@
             Controls.Add(button_controller);
             Controls.Add(button_random);
             Controls.Add(vScrollBar_masterLimiter);
-            Controls.Add(button_copyLog);
+            Controls.Add(button_toggleLogs);
             Controls.Add(label_currentlyEnqueued);
             Controls.Add(button_playlist);
             Controls.Add(button_bringAllToFront);
@@ -790,7 +777,6 @@
             Controls.Add(button_applyCloseAll);
             Controls.Add(button_pitchShift);
             Controls.Add(button_breakbeatArchitect);
-            Controls.Add(listBox_log);
             Controls.Add(button_newTrack);
             Controls.Add(label_stopRecordInfo);
             Controls.Add(textBox_recordingTime);
@@ -858,8 +844,7 @@
         private Button button_newTrack;
         private ContextMenuStrip contextMenuStrip_newTrack;
         private ToolStripMenuItem toolStripMenuItem_browseYoutube;
-        private Button button_copyLog;
-        private ListBox listBox_log;
+        private Button button_toggleLogs;
         private Button button_breakbeatArchitect;
         private Button button_pitchShift;
 		private Button button_applyCloseAll;

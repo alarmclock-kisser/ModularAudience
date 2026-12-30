@@ -45,6 +45,7 @@
             menuItem_splitEqualParts8 = new ToolStripMenuItem();
             menuItem_splitEqualParts16 = new ToolStripMenuItem();
             menuItem_splitEqualParts32 = new ToolStripMenuItem();
+            menuItem_askLlm = new ToolStripMenuItem();
             menuItem_atomize = new ToolStripMenuItem();
             menuItem_removeSelection = new ToolStripMenuItem();
             menuItem_normalizeSelection = new ToolStripMenuItem();
@@ -131,7 +132,7 @@
             // 
             // contextMenu_waveform
             // 
-            contextMenu_waveform.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_jumpHere, menuItem_copySelection, menuItem_splitEqualParts, menuItem_atomize, menuItem_removeSelection, menuItem_normalizeSelection, menuItem_fadeIn, menuItem_fadeOut, trimSilenceToolStripMenuItem, drawBeatGridToolStripMenuItem });
+            contextMenu_waveform.Items.AddRange(new ToolStripItem[] { toolStripMenuItem_jumpHere, menuItem_copySelection, menuItem_splitEqualParts, menuItem_askLlm, menuItem_atomize, menuItem_removeSelection, menuItem_normalizeSelection, menuItem_fadeIn, menuItem_fadeOut, trimSilenceToolStripMenuItem, drawBeatGridToolStripMenuItem });
             contextMenu_waveform.Name = "contextMenu_waveform";
             contextMenu_waveform.Size = new Size(183, 224);
             contextMenu_waveform.Opening += contextMenu_waveform_Opening;
@@ -191,6 +192,13 @@
             menuItem_splitEqualParts32.Size = new Size(86, 22);
             menuItem_splitEqualParts32.Text = "32";
             menuItem_splitEqualParts32.Click += menuItem_splitEqualParts32_Click;
+            // 
+            // menuItem_askLlm
+            // 
+            menuItem_askLlm.Name = "menuItem_askLlm";
+            menuItem_askLlm.Size = new Size(182, 22);
+            menuItem_askLlm.Text = "Ask LLM";
+            menuItem_askLlm.Click += menuItem_askLlm_Click;
             // 
             // menuItem_atomize
             // 
@@ -485,6 +493,7 @@
         private ToolStripMenuItem menuItem_normalizeSelection;
 		private ToolStripMenuItem menuItem_fadeIn;
 		private ToolStripMenuItem menuItem_fadeOut;
+		private ToolStripMenuItem menuItem_askLlm;
 		private ToolStripMenuItem menuItem_atomize;
 		private Button button_apply;
         private CheckBox checkBox_sync;

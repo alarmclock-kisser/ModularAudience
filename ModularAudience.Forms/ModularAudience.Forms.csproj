@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="Helpers\AskLlmWavHelper.cs" />
     <Compile Include="Helpers\AudioCollectionViewHelpers.cs" />
     <Compile Include="Helpers\WindowMainFormatHelpers.cs" />
     <Compile Include="Helpers\WindowMainStaticHelpers.cs" />

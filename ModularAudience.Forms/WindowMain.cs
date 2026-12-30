@@ -197,7 +197,6 @@ namespace ModularAudience.Forms
             // Shift + LeftClick on the form background should bring all open forms of this app to the front
             this.MouseDown += this.WindowMain_MouseDown_BringAllToFront;
 
-            this.Register_ListBox_Log();
             TrackViews.ListChanged += this.TrackViews_ListChanged;
             CollectionViews.ListChanged += this.CollectionViews_ListChanged;
 
@@ -255,31 +254,32 @@ namespace ModularAudience.Forms
             this.StartPreferencesMonitoring();
         }
 
-        private void button_copyLog_Click(object? sender, EventArgs e)
-        {
-            try
-            {
-                // Always copy the complete log, regardless of the current list selection.
-                string all = string.Empty;
-                try
-                {
-                    all = string.Join(Environment.NewLine, LogManager.GetLogLines());
-                }
-                catch
-                {
-                    all = string.Join(Environment.NewLine, LogManager.Logs);
-                }
+        private LogWindow? _logWindow;
 
-                if (!string.IsNullOrEmpty(all))
+        /// <summary>Toggles the docked LogWindow (right of this window) on and off.</summary>
+        private void button_toggleLogs_Click(object? sender, EventArgs e)
+        {
+            if (_logWindow is { IsDisposed: false })
+            {
+                if (_logWindow.Visible)
                 {
-                    try
-                    {
-                        Clipboard.SetText(all);
-                    }
-                    catch { }
+                    _logWindow.Hide();
+                }
+                else
+                {
+                    _logWindow.Show();
                 }
             }
-            catch { }
+            else
+            {
+                _logWindow = new LogWindow(
+                    this,
+                    this._applicationPreferences.LogFontSize,
+                    size => this.SaveApplicationPreference(() => this._preferencesStore.SetLogFontSize(size)));
+                _logWindow.Show();
+            }
+
+            button_toggleLogs.Text = _logWindow is { IsDisposed: false, Visible: true } ? "Hide Logs" : "Show Logs";
         }
 
         /// <summary>
@@ -753,48 +753,6 @@ namespace ModularAudience.Forms
                 dialog.ShowDialog(this);
             }
         }
-
-        private void listBox_log_Click(object sender, MouseEventArgs e)
-        {
-            // Right-click: show context menu to copy all log entries to clipboard
-            if (e.Button != MouseButtons.Right)
-            {
-                return;
-            }
-
-            if (this.listBox_log.Items.Count == 0)
-            {
-                return;
-            }
-
-            var contextMenu = new ContextMenuStrip();
-            var copyAllItem = new ToolStripMenuItem("Copy All");
-            copyAllItem.Click += (s, args) =>
-            {
-                try
-                {
-                    string allLogs = string.Join(Environment.NewLine, this.listBox_log.Items.Cast<object>().Select(o => o?.ToString() ?? string.Empty));
-                    if (!string.IsNullOrEmpty(allLogs))
-                    {
-                        Clipboard.SetText(allLogs);
-                    }
-                }
-                catch { /* ignore clipboard errors */ }
-            };
-            contextMenu.Items.Add(copyAllItem);
-
-            // Show at mouse location relative to the list box
-            try
-            {
-                contextMenu.Show(this.listBox_log, e.Location);
-            }
-            catch
-            {
-                // Fallback: show at cursor position
-                try { contextMenu.Show(Cursor.Position); } catch { }
-            }
-        }
-
 
         private ToolTip limiterToolTip = new();
         private void vScrollBar_masterLimiter_Scroll(object sender, ScrollEventArgs e)

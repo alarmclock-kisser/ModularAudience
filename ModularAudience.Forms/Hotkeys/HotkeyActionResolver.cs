@@ -1459,7 +1459,7 @@ namespace ModularAudience.Forms.Hotkeys
                 ["button_forward"] = "Forward",
                 ["button_backward"] = "Backward",
                 ["button_apply"] = "Apply Changes",
-                ["button_copyLog"] = "Copy Log",
+                ["button_toggleLogs"] = "Show/Hide Logs",
                 ["button_bringAllToFront"] = "Bring All To Front",
                 ["button_playlistAllOn"] = "Playlist All On",
                 ["button_playlistAllOff"] = "Playlist All Off",

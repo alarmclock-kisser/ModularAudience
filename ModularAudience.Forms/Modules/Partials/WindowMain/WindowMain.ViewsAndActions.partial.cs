@@ -579,15 +579,6 @@ namespace ModularAudience.Forms
             CudaFunctionsWindow ??= new CudaFunctions();
             CudaFunctionsWindow.Show();
         }
-
-        private void listBox_log_DoubleClick(object sender, EventArgs e)
-        {
-            if (ModifierKeys.HasFlag(Keys.Control))
-            {
-                string allLogs = string.Join(Environment.NewLine, LogManager.Logs);
-                Clipboard.SetText(allLogs);
-            }
-        }
     }
 }
 

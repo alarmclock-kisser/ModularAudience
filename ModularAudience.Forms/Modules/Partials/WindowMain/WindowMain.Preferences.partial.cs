@@ -11,7 +11,6 @@ public partial class WindowMain
     private ApplicationPreferences _applicationPreferences = new();
     private ApplicationPreferencesMonitor? _preferencesMonitor;
     private ExportOptionsController? _exportOptions;
-    private LogListZoomController? _logZoom;
     private bool _applyingPreferences;
 
     private void InitializeImportPreferences()
@@ -57,7 +56,6 @@ public partial class WindowMain
         {
             this.StopPreferencesMonitoring();
             this._exportOptions?.Dispose();
-            this._logZoom?.Dispose();
         };
         this.UpdateWorkingDirectoryToolTip();
     }
@@ -121,7 +119,7 @@ public partial class WindowMain
             this._exportOptions?.Apply(settings.ExportFormat, settings.ExportBits);
             GlobalExportFormat = settings.ExportFormat.TrimStart('.');
             GlobalExportBits = settings.ExportBits;
-            this._logZoom?.Apply(settings.LogFontSize);
+            this._logWindow?.ApplyFontSize(settings.LogFontSize);
             this.checkBox_structure.Checked = settings.KeepStructure;
             this.checkBox_oneBag.Checked = settings.AllInOneBag;
             this.button_newBag.Enabled = !settings.AllInOneBag;
