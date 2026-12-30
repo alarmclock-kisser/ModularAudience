@@ -5,6 +5,8 @@ using ModularAudience.Audio.Processors_V1;
 using ModularAudience.Audio;
 using ModularAudience.Audio.Processors_V2;
 using MathNet.Numerics;
+using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using ModularAudience.Forms.Helpers;
 using ModularAudience.Forms.Modules;
@@ -19,7 +21,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private string[] _pendingFilePaths = [];
 
         /// <summary>
-        /// When true the dialog only collects parameters; clicking Stretch / Stretch V2
+        /// When true the dialog only collects parameters; clicking Stretch
         /// saves <see cref="ConfirmedSettings"/> and closes without processing any audio.
         /// </summary>
         [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
@@ -102,6 +104,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.Location = WindowsScreenHelper.GetCornerPosition(this, false, false, WindowMain.CurrentScreenId);
 
             this.numericUpDown_chunkSize.Tag = (int)this.numericUpDown_chunkSize.Value;
+            this.PopulateStretchMethods();
             decimal workingBpm = Math.Clamp(
                 (decimal)WorkingBpmResolver.GetWorkingBpm(this.Tracks),
                 this.numericUpDown_initialBpm.Minimum,
@@ -298,7 +301,7 @@ namespace ModularAudience.Forms.Modules.Dialogs
         {
             if (this.IsConfigureMode)
             {
-                this.SaveConfirmedSettings(useV2: false);
+                this.SaveConfirmedSettings(useV2: this.SelectedStretchMethod?.IsV2 ?? false);
                 this.DialogResult = DialogResult.OK;
                 this.Close();
                 return;
@@ -306,109 +309,128 @@ namespace ModularAudience.Forms.Modules.Dialogs
 
             if (this.isProcessing)
             {
+                // While processing, the Stretch button acts as Cancel
+                try
+                {
+                    if (this.ProcessingCancellationSource != null && !this.ProcessingCancellationSource.IsCancellationRequested)
+                    {
+                        this.ProcessingCancellationSource.Cancel();
+                    }
+                }
+                catch { }
                 return;
             }
 
+            StretchMethodOption? method = this.SelectedStretchMethod;
+            if (method == null)
+            {
+                ModularAudience.Forms.Helpers.WindowMainStaticHelpers.ShowErrorWithCopyButton(
+                    this, "Time Stretch Error", new InvalidOperationException("No time-stretch method selected."));
+                return;
+            }
+
+            bool singleMode = this.Tracks.Count == 1 && this.TrackView != null;
+
+            this.ProcessingCancellationSource = new CancellationTokenSource();
+            this.ProcessingStarted = DateTime.Now;
             bool closeAfterSuccess = false;
             this.progressBar_stretching.Value = this.progressBar_stretching.Minimum;
             this.SetProcessingState(true);
+            this.button_stretch.Text = "Cancel";
 
             try
             {
-                var progress = new Progress<double>(percent =>
+                this.ProcessingTimer = new System.Windows.Forms.Timer { Interval = 250 };
+                this.ProcessingTimer.Tick += (s, ev) =>
+                {
+                    if (!this.isProcessing)
+                    {
+                        this.ProcessingTimer?.Stop();
+                    }
+
+                    TimeSpan elapsed = DateTime.Now - this.ProcessingStarted;
+                    try { this.label_processingTime.Text = elapsed.ToString("mm\\:ss"); } catch { }
+                };
+                this.ProcessingTimer.Start();
+
+                var rawProgress = new Progress<double>(percent =>
                 {
                     int scaled = (int)Math.Round(percent * this.progressBar_stretching.Maximum);
                     this.progressBar_stretching.Value = Math.Clamp(scaled, this.progressBar_stretching.Minimum, this.progressBar_stretching.Maximum);
                 });
 
-                if (this.Tracks.Count > 1 || this.TrackView == null)
+                int total = this.Tracks.Count;
+                int index = 0;
+                void ReportComposite(double local)
                 {
-                    // Set window title to indicate multi-track processing
-                    this.Text = $"Time Stretch - {this.Tracks.Count} Tracks (Processing...)";
+                    double baseStart = (double)index / Math.Max(1, total);
+                    double baseEnd = (double)(index + 1) / Math.Max(1, total);
+                    double mapped = baseStart + (baseEnd - baseStart) * Math.Clamp(local, 0.0, 1.0);
+                    ((IProgress<double>)rawProgress).Report(mapped);
+                }
 
-                    for (int i = 0; i < this.Tracks.Count; i++)
-                    {
-                        this.Text = $"Time Stretch - {this.Tracks.Count} Tracks (Processing {i + 1}/{this.Tracks.Count})";
-                        AudioObj track = this.Tracks[i];
-                        if (!this.checkBox_fixed.Checked)
-                        {
-                            decimal initialBpm = await this.GetInitialBpmForStretchAsync(
-                                track,
-                                scanIfMissing: this.Tracks.Count > 1);
-                            this.numericUpDown_initialBpm.Value = initialBpm;
-                        }
+                var perTrackProgress = new Progress<double>(p => ReportComposite(p));
 
-                        float originalPeak = await track.GetPeakAmplitudeAsync((int)this.numericUpDown_threads.Value);
-                        await TimeStretcher.TimeStretchAllThreadsAsync(
-                                                track,
-                                                (int)this.numericUpDown_chunkSize.Value,
-                                                (float)this.numericUpDown_overlap.Value,
-                                                (double)this.numericUpDown_stretchFactor.Value,
-                                                keepData: false,
-                                                normalize: 1.0f,
-                                                maxWorkers: (int)this.numericUpDown_threads.Value,
-                                                progress: progress,
-                                                offload: this.checkBox_offload.Checked, channeled: this.checkBox_channeled.Checked);
-
-                        if (this.checkBox_trim.Checked)
-                        {
-                            // Trim silence after stretching
-                            await BeatGridFinder.TrimSilenceAsync(track);
-                        }
-
-                        if (originalPeak > 0f)
-                        {
-                            await track.NormalizeAsync(originalPeak, (int)this.numericUpDown_threads.Value);
-                        }
-                    }
-                    this.progressBar_stretching.Value = this.progressBar_stretching.Maximum;
-                    closeAfterSuccess = true;
-                    this.SetProcessingState(false);
-                    this.DialogResult = DialogResult.OK;
-                    this.Close();
+                if (singleMode)
+                {
+                    await this.TrackView!.OriginalAudio.CreateUndoStepAsync();
                 }
                 else
                 {
-                    if (this.TrackView == null)
+                    this.Text = $"Time Stretch - {total} Tracks (Processing...)";
+                }
+
+                var results = new List<AudioObj>(total);
+                foreach (AudioObj track in this.Tracks)
+                {
+                    if (!singleMode)
                     {
-                        throw new InvalidOperationException("Kein TrackView zum Anwenden des Time-Stretch gefunden.");
+                        this.Text = $"Time Stretch - {total} Tracks (Processing {index + 1}/{total})";
+                        if (!this.checkBox_fixed.Checked)
+                        {
+                            decimal initialBpm = await this.GetInitialBpmForStretchAsync(track, scanIfMissing: total > 1);
+                            this.numericUpDown_initialBpm.Value = initialBpm;
+                        }
                     }
 
-                    bool resumePlaybackAfterReplace = this.TrackView.OriginalAudio.PlayerPlaying;
-                    float originalPeak = await this.Tracks.First().GetPeakAmplitudeAsync((int)this.numericUpDown_threads.Value);
-
-                    var result = await TimeStretcher.TimeStretchAllThreadsAsync(
-                                            this.Tracks.First(),
-                                            (int)this.numericUpDown_chunkSize.Value,
-                                            (float)this.numericUpDown_overlap.Value,
-                                            (double)this.numericUpDown_stretchFactor.Value,
-                                            keepData: false,
-                                            normalize: 0.0f,
-                                            maxWorkers: (int)this.numericUpDown_threads.Value,
-                                            progress: progress,
-                                            offload: this.checkBox_offload.Checked, channeled: this.checkBox_channeled.Checked);
+                    float originalPeak = await track.GetPeakAmplitudeAsync((int)this.numericUpDown_threads.Value);
+                    AudioObj stretched = await InvokeStretchMethodAsync(
+                        method, track, singleMode, perTrackProgress, this.ProcessingCancellationSource.Token);
 
                     if (this.checkBox_trim.Checked)
                     {
                         // Trim silence after stretching
-                        await BeatGridFinder.TrimSilenceAsync(result);
+                        await BeatGridFinder.TrimSilenceAsync(stretched);
                     }
 
                     if (originalPeak > 0f)
                     {
-                        await result.NormalizeAsync(originalPeak, (int)this.numericUpDown_threads.Value);
+                        await stretched.NormalizeAsync(originalPeak, (int)this.numericUpDown_threads.Value);
                     }
 
-                    await this.TrackView.OriginalAudio.CreateUndoStepAsync();
-                    double stretchFactor = (double)this.numericUpDown_stretchFactor.Value;
-                    await this.TrackView.ApplyStretchedAudioAsync(result, stretchFactor, resumePlaybackAfterReplace);
-                    this.progressBar_stretching.Value = this.progressBar_stretching.Maximum;
-                    closeAfterSuccess = true;
-                    this.SetProcessingState(false);
-                    this.DialogResult = DialogResult.OK;
-                    this.Close();
+                    results.Add(stretched);
+                    index++;
                 }
 
+                if (singleMode)
+                {
+                    AudioObj result = results.First();
+                    bool resumePlaybackAfterReplace = this.TrackView!.OriginalAudio.PlayerPlaying;
+                    double stretchFactor = (double)this.numericUpDown_stretchFactor.Value;
+                    await this.TrackView.ApplyStretchedAudioAsync(result, stretchFactor, resumePlaybackAfterReplace);
+                }
+
+                this.Tracks = results;
+                this.progressBar_stretching.Value = this.progressBar_stretching.Maximum;
+                closeAfterSuccess = true;
+                this.SetProcessingState(false);
+                this.DialogResult = DialogResult.OK;
+                this.Close();
+            }
+            catch (OperationCanceledException)
+            {
+                // User cancelled - reset progress and UI
+                this.progressBar_stretching.Value = this.progressBar_stretching.Minimum;
             }
             catch (Exception ex)
             {
@@ -417,6 +439,15 @@ namespace ModularAudience.Forms.Modules.Dialogs
             }
             finally
             {
+                try { this.ProcessingTimer?.Stop(); } catch { }
+                try { this.ProcessingTimer?.Dispose(); } catch { }
+                this.ProcessingTimer = null;
+
+                try { this.ProcessingCancellationSource?.Dispose(); } catch { }
+                this.ProcessingCancellationSource = null;
+
+                this.button_stretch.Text = "Stretch";
+
                 if (!closeAfterSuccess && !this.IsDisposed)
                 {
                     this.SetProcessingState(false);
@@ -424,6 +455,356 @@ namespace ModularAudience.Forms.Modules.Dialogs
             }
         }
 
+        /// <summary>A discovered static timestretch method candidate shown in the method combo box.</summary>
+        private sealed record StretchMethodOption(string Display, MethodInfo Method)
+        {
+            /// <summary>True when the confirmed-settings/playlist flow should use the V2 code path.</summary>
+            public bool IsV2 => Method.DeclaringType == typeof(TimeStretcher_V2);
+
+            public override string ToString() => Display;
+        }
+
+        private static readonly MethodInfo DefaultStretchMethod =
+            typeof(TimeStretcher).GetMethod(nameof(TimeStretcher.TimeStretchAllThreadsAsync))!;
+
+        private StretchMethodOption? SelectedStretchMethod =>
+            this.comboBox_stretchMethod.SelectedItem as StretchMethodOption;
+
+        private void PopulateStretchMethods()
+        {
+            this.comboBox_stretchMethod.Items.Clear();
+            foreach (StretchMethodOption option in DiscoverStretchMethods())
+            {
+                this.comboBox_stretchMethod.Items.Add(option);
+            }
+
+            if (this.comboBox_stretchMethod.Items.Count > 0)
+            {
+                this.comboBox_stretchMethod.SelectedIndex = 0;
+            }
+        }
+
+        // Finds all static timestretch-shaped methods in the Audio assembly and lists them in
+        // the method combo box. The method behind the classic Stretch button
+        // (TimeStretcher.TimeStretchAllThreadsAsync) is always the first/default entry.
+        private static List<StretchMethodOption> DiscoverStretchMethods()
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
+            var options = new List<StretchMethodOption>();
+
+            Type[] types;
+            try
+            {
+                types = typeof(AudioObj).Assembly.GetTypes();
+            }
+            catch (ReflectionTypeLoadException ex)
+            {
+                types = ex.Types.Where(t => t != null).ToArray()!;
+            }
+
+            foreach (Type type in types)
+            {
+                MethodInfo[] methods;
+                try
+                {
+                    methods = type.GetMethods(flags);
+                }
+                catch (Exception)
+                {
+                    continue;
+                }
+
+                foreach (MethodInfo method in methods)
+                {
+                    if (IsStretchMethodCandidate(method))
+                    {
+                        options.Add(new StretchMethodOption(type.Name + "." + method.Name, method));
+                    }
+                }
+            }
+
+            return options
+                .OrderByDescending(o => o.Method == DefaultStretchMethod)
+                .ThenBy(o => o.Display, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        // Minimum timestretch shape: static, first parameter AudioObj, a double parameter named
+        // like a stretch factor, and a Task (or Task<AudioObj>) return type.
+        private static bool IsStretchMethodCandidate(MethodInfo method)
+        {
+            ParameterInfo[] parameters = method.GetParameters();
+            if (parameters.Length < 2 || parameters[0].ParameterType != typeof(AudioObj))
+            {
+                return false;
+            }
+
+            bool hasFactorParameter = parameters.Any(p =>
+                (Nullable.GetUnderlyingType(p.ParameterType) ?? p.ParameterType) == typeof(double)
+                && (p.Name ?? string.Empty).Contains("factor", StringComparison.OrdinalIgnoreCase));
+            if (!hasFactorParameter)
+            {
+                return false;
+            }
+
+            Type returnType = method.ReturnType;
+            if (returnType != typeof(Task) && !(returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Task<>)))
+            {
+                return false;
+            }
+
+            // Every required parameter must be mappable from the dialog, otherwise the method is
+            // a helper (e.g. chunk aggregation) rather than a standalone timestretch operation.
+            foreach (ParameterInfo parameter in parameters)
+            {
+                if (!parameter.HasDefaultValue && !MatchesStretchParameterShape(parameter))
+                {
+                    return false;
+                }
+            }
+
+            return (method.DeclaringType?.Name ?? string.Empty).Contains("stretch", StringComparison.OrdinalIgnoreCase)
+                || method.Name.Contains("stretch", StringComparison.OrdinalIgnoreCase);
+        }
+
+        // Type/name shape test used to decide whether a parameter can be fed from the dialog.
+        private static bool MatchesStretchParameterShape(ParameterInfo parameter)
+        {
+            Type parameterType = parameter.ParameterType;
+            Type coreType = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+            string name = (parameter.Name ?? string.Empty).ToLowerInvariant();
+
+            if (parameterType == typeof(AudioObj))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(double) && name.Contains("factor"))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(int) && name.Contains("chunk"))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(float) && name.Contains("overlap"))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(int) && (name.Contains("worker") || name.Contains("thread")))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(bool) && (name.Contains("channeled") || name.Contains("offload") || name == "keepdata"))
+            {
+                return true;
+            }
+
+            if (coreType == typeof(float) && name == "normalize")
+            {
+                return true;
+            }
+
+            if (parameterType == typeof(IProgress<double>))
+            {
+                return true;
+            }
+
+            if (parameterType == typeof(CancellationToken) || parameterType == typeof(CancellationToken?))
+            {
+                return true;
+            }
+
+            // V4-style settings records such as TimeStretchParams
+            return parameterType.IsClass
+                && !parameterType.IsAbstract
+                && parameterType.GetConstructor(Type.EmptyTypes) != null
+                && (parameterType.GetProperty("ChunkSize") != null || parameterType.GetProperty("Overlap") != null);
+        }
+
+        private async Task<AudioObj> InvokeStretchMethodAsync(StretchMethodOption option, AudioObj track, bool singleMode, IProgress<double> progress, CancellationToken ct)
+        {
+            object?[] args = BuildStretchArguments(option.Method, track, singleMode, progress, ct);
+
+            Task? task;
+            try
+            {
+                task = option.Method.Invoke(null, args) as Task;
+            }
+            catch (TargetInvocationException tie) when (tie.InnerException != null)
+            {
+                ExceptionDispatchInfo.Capture(tie.InnerException).Throw();
+                throw;
+            }
+
+            if (task == null)
+            {
+                throw new InvalidOperationException($"Time-stretch method '{option.Display}' did not return a Task.");
+            }
+
+            await task;
+
+            // Methods returning Task<AudioObj> produce a stretched copy; void-style Tasks stretch in place.
+            if (option.Method.ReturnType.IsGenericType)
+            {
+                object? result = option.Method.ReturnType.GetProperty("Result")?.GetValue(task);
+                if (result is AudioObj stretched)
+                {
+                    return stretched;
+                }
+            }
+
+            return track;
+        }
+
+        private object?[] BuildStretchArguments(MethodInfo method, AudioObj track, bool singleMode, IProgress<double> progress, CancellationToken ct)
+        {
+            var values = new List<object?>();
+            foreach (ParameterInfo parameter in method.GetParameters())
+            {
+                if (TryResolveStretchArgument(parameter, track, singleMode, progress, ct, out object? value))
+                {
+                    values.Add(value);
+                }
+                else if (parameter.HasDefaultValue)
+                {
+                    break; // remaining optional parameters keep their declared defaults
+                }
+                else
+                {
+                    throw new InvalidOperationException(
+                        $"Parameter '{parameter.Name}' of '{method.DeclaringType?.Name}.{method.Name}' has no matching dialog value.");
+                }
+            }
+
+            return values.ToArray();
+        }
+
+        // Maps dialog controls onto method parameters by type/name: chunk size, overlap,
+        // workers/threads, channeled, offload, keepData, normalize, progress and cancellation.
+        private bool TryResolveStretchArgument(ParameterInfo parameter, AudioObj track, bool singleMode, IProgress<double> progress, CancellationToken ct, out object? value)
+        {
+            Type parameterType = parameter.ParameterType;
+            Type coreType = Nullable.GetUnderlyingType(parameterType) ?? parameterType;
+            string name = (parameter.Name ?? string.Empty).ToLowerInvariant();
+
+            if (parameterType == typeof(AudioObj))
+            {
+                value = track;
+                return true;
+            }
+
+            if (coreType == typeof(double) && name.Contains("factor"))
+            {
+                value = (double)this.numericUpDown_stretchFactor.Value;
+                return true;
+            }
+
+            if (coreType == typeof(int) && name.Contains("chunk"))
+            {
+                bool auto = this.checkBox_autoChunking.Checked;
+                value = Nullable.GetUnderlyingType(parameterType) != null && auto ? null : (int)this.numericUpDown_chunkSize.Value;
+                return true;
+            }
+
+            if (coreType == typeof(float) && name.Contains("overlap"))
+            {
+                bool auto = this.checkBox_autoChunking.Checked;
+                value = Nullable.GetUnderlyingType(parameterType) != null && auto ? null : (float)this.numericUpDown_overlap.Value;
+                return true;
+            }
+
+            if (coreType == typeof(int) && (name.Contains("worker") || name.Contains("thread")))
+            {
+                value = (int)this.numericUpDown_threads.Value;
+                return true;
+            }
+
+            if (coreType == typeof(bool) && name.Contains("channeled"))
+            {
+                value = this.checkBox_channeled.Checked;
+                return true;
+            }
+
+            if (coreType == typeof(bool) && name.Contains("offload"))
+            {
+                value = this.checkBox_offload.Checked;
+                return true;
+            }
+
+            if (coreType == typeof(bool) && name == "keepdata")
+            {
+                value = false;
+                return true;
+            }
+
+            if (coreType == typeof(float) && name == "normalize")
+            {
+                value = singleMode ? 0.0f : 1.0f;
+                return true;
+            }
+
+            if (parameterType == typeof(IProgress<double>))
+            {
+                value = progress;
+                return true;
+            }
+
+            if (parameterType == typeof(CancellationToken) || parameterType == typeof(CancellationToken?))
+            {
+                value = ct;
+                return true;
+            }
+
+            if (TryCreateTimeStretchParams(parameterType, out value))
+            {
+                return true;
+            }
+
+            value = null;
+            return false;
+        }
+
+        // Supports V4-style settings records (e.g. AudioTimeStretcher.TimeStretchParams) by
+        // mapping dialog values onto the properties that actually exist on the record.
+        private bool TryCreateTimeStretchParams(Type type, out object? value)
+        {
+            value = null;
+            if (!type.IsClass || type.IsAbstract || type.GetConstructor(Type.EmptyTypes) == null)
+            {
+                return false;
+            }
+
+            if (type.GetProperty("ChunkSize") == null && type.GetProperty("Overlap") == null)
+            {
+                return false;
+            }
+
+            object instance = Activator.CreateInstance(type)!;
+            if (!this.checkBox_autoChunking.Checked)
+            {
+                SetPropertyValue(type, instance, "ChunkSize", (int)this.numericUpDown_chunkSize.Value);
+                SetPropertyValue(type, instance, "Overlap", (float)this.numericUpDown_overlap.Value);
+            }
+
+            SetPropertyValue(type, instance, "Channeled", this.checkBox_channeled.Checked);
+            SetPropertyValue(type, instance, "MaxWorkers", (int)this.numericUpDown_threads.Value);
+            value = instance;
+            return true;
+        }
+
+        private static void SetPropertyValue(Type type, object instance, string propertyName, object value)
+        {
+            PropertyInfo? property = type.GetProperty(propertyName);
+            if (property?.CanWrite == true && property.PropertyType == value.GetType())
+            {
+                property.SetValue(instance, value);
+            }
+        }
         private void button_cancel_Click(object sender, EventArgs e)
         {
             if (this.isProcessing)
@@ -437,8 +818,9 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private void SetProcessingState(bool processing)
         {
             this.isProcessing = processing;
-            this.button_stretch.Enabled = !processing;
+            // button_stretch stays enabled: while processing it acts as Cancel
             this.button_cancel.Enabled = !processing;
+            this.comboBox_stretchMethod.Enabled = !processing;
             this.numericUpDown_chunkSize.Enabled = !processing;
             this.numericUpDown_overlap.Enabled = !processing;
             this.numericUpDown_initialBpm.Enabled = !processing;
@@ -478,180 +860,6 @@ namespace ModularAudience.Forms.Modules.Dialogs
                 Trim: this.checkBox_trim.Checked,
                 Fixed: this.checkBox_fixed.Checked
             );
-        }
-
-        private async void button_stretchV2_Click(object sender, EventArgs e)
-        {
-            if (this.IsConfigureMode)
-            {
-                this.SaveConfirmedSettings(useV2: true);
-                this.DialogResult = DialogResult.OK;
-                this.Close();
-                return;
-            }
-
-            if (this.isProcessing)
-            {
-                // Cancel running processing
-                try
-                {
-                    if (this.ProcessingCancellationSource != null && !this.ProcessingCancellationSource.IsCancellationRequested)
-                    {
-                        this.ProcessingCancellationSource.Cancel();
-                    }
-                }
-                catch { }
-
-                // Reset button text
-                try { this.button_stretchV2.Text = "Stretch V2"; } catch { }
-                return;
-            }
-
-            // Start processing with cancellation support
-            this.ProcessingCancellationSource = new CancellationTokenSource();
-            this.ProcessingStarted = DateTime.Now;
-            bool closeAfterSuccess = false;
-            this.progressBar_stretching.Value = this.progressBar_stretching.Minimum;
-            this.SetProcessingState(true);
-
-            try
-            {
-                if (this.TrackView == null)
-                {
-                    throw new InvalidOperationException("Kein TrackView zum Anwenden des Time-Stretch gefunden.");
-                }
-
-                this.ProcessingTimer = new System.Windows.Forms.Timer
-                {
-                    Interval = 250
-                };
-                this.ProcessingTimer.Tick += (s, ev) =>
-                {
-                    if (!this.isProcessing)
-                    {
-                        this.ProcessingTimer.Stop();
-                    }
-
-                    TimeSpan elapsed = DateTime.Now - this.ProcessingStarted;
-
-                    try { this.label_processingTime.Text = elapsed.ToString("mm\\:ss"); } catch { }
-                };
-                this.ProcessingTimer.Start();
-
-                // Progress mapper: for multi-track, map each track to its portion of the progress bar
-                var rawProgress = new Progress<double>(percent =>
-                {
-                    int scaled = (int)Math.Round(percent * this.progressBar_stretching.Maximum);
-                    this.progressBar_stretching.Value = Math.Clamp(scaled, this.progressBar_stretching.Minimum, this.progressBar_stretching.Maximum);
-                });
-
-                int total = this.Tracks.Count;
-                int index = 0;
-                void ReportComposite(double local)
-                {
-                    double baseStart = (double)index / Math.Max(1, total);
-                    double baseEnd = (double)(index + 1) / Math.Max(1, total);
-                    double mapped = baseStart + (baseEnd - baseStart) * Math.Clamp(local, 0.0, 1.0);
-                    ((IProgress<double>)rawProgress).Report(mapped); // <-- Fix: explizites Interface-Casting
-                }
-
-                var perTrackProgress = new Progress<double>(p => ReportComposite(p));
-
-                await this.TrackView.OriginalAudio.CreateUndoStepAsync();
-
-                int? chunkSize = this.checkBox_autoChunking.Checked ? null : (int?)this.numericUpDown_chunkSize.Value;
-                float? overlap = this.checkBox_autoChunking.Checked ? null : (float?)this.numericUpDown_overlap.Value;
-
-                try { this.button_stretchV2.Text = "Cancel"; } catch { }
-
-                if (total > 1)
-                {
-                    var results = new List<AudioObj>(total);
-                    index = 0;
-                    foreach (var t in this.Tracks)
-                    {
-                        if (!this.checkBox_fixed.Checked)
-                        {
-                            this.numericUpDown_initialBpm.Value = await this.GetInitialBpmForStretchAsync(
-                                t,
-                                scanIfMissing: this.Tracks.Count > 1);
-                        }
-
-                        // Process each track in-place with V2
-                        await TimeStretcher_V2.Timestretch_V2Async(
-                            t,
-                            (double)this.numericUpDown_stretchFactor.Value,
-                            chunkSize,
-                            overlap,
-                            perTrackProgress,
-                            this.ProcessingCancellationSource.Token);
-
-                        results.Add(t);
-                        index++;
-                    }
-
-                    this.Tracks = results;
-                    this.progressBar_stretching.Value = this.progressBar_stretching.Maximum;
-                    closeAfterSuccess = true;
-                    this.SetProcessingState(false);
-                    this.DialogResult = DialogResult.OK;
-                    this.Close();
-                }
-                else
-                {
-                    // Single track: process, then apply to TrackView
-                    var track = this.Tracks.First();
-                    bool resumePlaybackAfterReplace = this.TrackView.OriginalAudio.PlayerPlaying;
-                    float originalPeak = await track.GetPeakAmplitudeAsync((int)this.numericUpDown_threads.Value);
-
-                    await TimeStretcher_V2.Timestretch_V2Async(
-                        track,
-                        (double)this.numericUpDown_stretchFactor.Value,
-                        chunkSize,
-                        overlap,
-                        perTrackProgress,
-                        this.ProcessingCancellationSource.Token);
-
-                    if (originalPeak > 0f)
-                    {
-                        await track.NormalizeAsync(originalPeak, (int)this.numericUpDown_threads.Value);
-                    }
-
-                    double stretchFactor = (double)this.numericUpDown_stretchFactor.Value;
-                    await this.TrackView.ApplyStretchedAudioAsync(track, stretchFactor, resumePlaybackAfterReplace);
-                    this.progressBar_stretching.Value = this.progressBar_stretching.Maximum;
-                    closeAfterSuccess = true;
-                    this.SetProcessingState(false);
-                    this.DialogResult = DialogResult.OK;
-                    this.Close();
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // User cancelled - reset progress and UI
-                this.progressBar_stretching.Value = this.progressBar_stretching.Minimum;
-            }
-            catch (Exception ex)
-            {
-                ModularAudience.Forms.Helpers.WindowMainStaticHelpers.ShowErrorWithCopyButton(this, "Time Stretch Error", ex);
-                this.progressBar_stretching.Value = this.progressBar_stretching.Minimum;
-            }
-            finally
-            {
-                try { this.ProcessingTimer?.Stop(); } catch { }
-                try { this.ProcessingTimer?.Dispose(); } catch { }
-                this.ProcessingTimer = null;
-
-                try { this.ProcessingCancellationSource?.Dispose(); } catch { }
-                this.ProcessingCancellationSource = null;
-
-                try { this.button_stretchV2.Text = "Stretch V2"; } catch { }
-
-                if (!closeAfterSuccess && !this.IsDisposed)
-                {
-                    this.SetProcessingState(false);
-                }
-            }
         }
 
         private void checkBox_autoChunking_CheckedChanged(object sender, EventArgs e)
