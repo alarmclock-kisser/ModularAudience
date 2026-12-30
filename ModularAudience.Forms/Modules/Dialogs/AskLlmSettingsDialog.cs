@@ -11,9 +11,11 @@ namespace ModularAudience.Forms.Modules.Dialogs
         private readonly TextBox textBox_apiKey;
         private readonly Button button_ok;
         private readonly Button button_cancel;
+        private readonly AskLlmSettings settings;
 
         public AskLlmSettingsDialog(AskLlmSettings settings)
         {
+            this.settings = settings;
             this.Text = "Ask LLM Settings";
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.StartPosition = FormStartPosition.CenterParent;
@@ -86,6 +88,10 @@ namespace ModularAudience.Forms.Modules.Dialogs
             this.Controls.Add(button_cancel);
             this.AcceptButton = button_ok;
             this.CancelButton = button_cancel;
+
+            // Persist immediately on OK/Enter so the values are remembered without
+            // the caller having to remember ApplyTo.
+            button_ok.Click += (_, _) => ApplyTo(settings);
         }
 
         /// <summary>Applies the dialog values to the given settings instance and persists them.</summary>
