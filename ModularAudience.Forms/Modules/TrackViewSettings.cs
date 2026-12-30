@@ -1,30 +1,103 @@
-﻿namespace ModularAudience.Forms.Modules
+﻿using System.Text.Json;
+using System.Text.Json.Serialization;
+using ModularAudience.Audio;
+
+namespace ModularAudience.Forms.Modules
 {
     public partial class TrackViewSettings : Form
     {
-        private sealed class SettingsSnapshot
+        internal sealed class SettingsSnapshot
         {
-            internal Color ColorWave { get; init; }
-            internal Color ColorBack { get; init; }
-            internal Color ColorCaret { get; init; }
-            internal Color ColorSelection { get; init; }
-            internal bool SmoothWaveform { get; init; }
-            internal bool DrawChannelsSeparately { get; init; }
-            internal bool ShowTimeMarkers { get; init; }
-            internal decimal TimeMarkersInterval { get; init; }
-            internal int CaretWidth { get; init; }
-            internal int CaretPosition { get; init; }
-            internal decimal FrameRate { get; init; }
-            internal bool HueEnabled { get; init; }
-            internal decimal HueValue { get; init; }
-            internal bool StrobeEnabled { get; init; }
-            internal Color HueColor { get; init; }
-            internal float StoredHueValue { get; init; }
-            internal float HueAdjustment { get; init; }
+            public SettingsSnapshot()
+            {
+            }
+
+            public Color ColorWave { get; init; }
+            public Color ColorBack { get; init; }
+            public Color ColorCaret { get; init; }
+            public Color ColorSelection { get; init; }
+            public bool SmoothWaveform { get; init; }
+            public bool DrawChannelsSeparately { get; init; }
+            public bool ShowTimeMarkers { get; init; }
+            public decimal TimeMarkersInterval { get; init; }
+            public int CaretWidth { get; init; }
+            public int CaretPosition { get; init; }
+            public decimal FrameRate { get; init; }
+            public bool HueEnabled { get; init; }
+            public decimal HueValue { get; init; }
+            public bool StrobeEnabled { get; init; }
+            public Color HueColor { get; init; }
+            public float StoredHueValue { get; init; }
+            public float HueAdjustment { get; init; }
         }
 
         private static bool applyToAllEnabled;
         private static SettingsSnapshot? sharedSettingsSnapshot;
+
+        /// <summary>Test seam: overrides the %AppData% directory that stores remembered settings.</summary>
+        internal static string? RememberedSettingsDirectoryOverride { get; set; }
+
+        internal static string RememberedSettingsPath => Path.Combine(
+            RememberedSettingsDirectoryOverride
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "ModularAudience"),
+            "TrackViewSettings.json");
+
+        private static readonly JsonSerializerOptions RememberedJsonOptions = new()
+        {
+            WriteIndented = true,
+            Converters = { new ColorArgbConverter() }
+        };
+
+        /// <summary>Loads the persisted track view settings profile, or null when none exists or it is unreadable.</summary>
+        internal static SettingsSnapshot? LoadRememberedSettings()
+        {
+            try
+            {
+                return File.Exists(RememberedSettingsPath)
+                    ? JsonSerializer.Deserialize<SettingsSnapshot>(File.ReadAllText(RememberedSettingsPath), RememberedJsonOptions)
+                    : null;
+            }
+            catch (Exception ex)
+            {
+                LogManager.Log("Remembered track view settings could not be loaded:", ex);
+                return null;
+            }
+        }
+
+        /// <summary>Persists the current settings so every new track instance restores them, even across restarts.</summary>
+        internal static void SaveRememberedSettings(SettingsSnapshot snapshot)
+        {
+            try
+            {
+                string? directory = Path.GetDirectoryName(RememberedSettingsPath);
+                if (!string.IsNullOrEmpty(directory))
+                {
+                    Directory.CreateDirectory(directory);
+                }
+
+                File.WriteAllText(RememberedSettingsPath, JsonSerializer.Serialize(snapshot, RememberedJsonOptions));
+            }
+            catch (Exception ex)
+            {
+                LogManager.Log("Remembered track view settings could not be saved:", ex);
+            }
+        }
+
+        internal static void DeleteRememberedSettings()
+        {
+            try
+            {
+                if (File.Exists(RememberedSettingsPath))
+                {
+                    File.Delete(RememberedSettingsPath);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogManager.Log("Remembered track view settings could not be deleted:", ex);
+            }
+        }
+
         private readonly TrackView Track;
         private bool suppressSettingsSync;
 
@@ -55,6 +128,14 @@
             this.Track = trackView;
             this.numericUpDown_frameRate.Value = (decimal)WindowsScreenHelper.GetScreenRefreshRate();
             this.InitializeHandlers();
+            SettingsSnapshot? remembered = LoadRememberedSettings();
+            if (remembered != null)
+            {
+                // Remembered settings apply to every new track instance, across app restarts.
+                this.ApplySnapshot(remembered, applyToAll: false, notifyTrack: false);
+                this.SetRememberChecked(true);
+            }
+
             if (applyToAllEnabled && sharedSettingsSnapshot != null)
             {
                 this.ApplySnapshot(sharedSettingsSnapshot, applyToAll: true, notifyTrack: false);
@@ -117,6 +198,12 @@
             }
 
             this.Track.HandleSettingsChanged();
+            if (this.checkBox_remember.Checked)
+            {
+                // Keep the persisted profile in sync while "Remember" is active.
+                SaveRememberedSettings(this.CaptureSnapshot());
+            }
+
             if (!applyToAllEnabled)
             {
                 return;
@@ -223,6 +310,36 @@
         {
             this.suppressSettingsSync = true;
             this.checkBox_applyToAll.Checked = value;
+            this.suppressSettingsSync = false;
+        }
+
+        private void checkBox_remember_CheckedChanged(object? sender, EventArgs e)
+        {
+            if (this.suppressSettingsSync)
+            {
+                return;
+            }
+
+            if (this.checkBox_remember.Checked)
+            {
+                SaveRememberedSettings(this.CaptureSnapshot());
+            }
+            else
+            {
+                DeleteRememberedSettings();
+            }
+
+            // Remember is a global profile: keep the checkbox consistent in all open tracks.
+            foreach (TrackView trackView in WindowMain.TrackViews.Where(trackView => trackView != this.Track && !trackView.IsDisposed && !trackView.Disposing))
+            {
+                trackView.Settings.SetRememberChecked(this.checkBox_remember.Checked);
+            }
+        }
+
+        private void SetRememberChecked(bool value)
+        {
+            this.suppressSettingsSync = true;
+            this.checkBox_remember.Checked = value;
             this.suppressSettingsSync = false;
         }
 
@@ -431,5 +548,15 @@
                 _ => Color.FromArgb(255, v, p, q),
             };
         }
+    }
+
+    /// <summary>Serializes a <see cref="Color"/> as its ARGB integer; System.Text.Json has no built-in support.</summary>
+    internal sealed class ColorArgbConverter : JsonConverter<Color>
+    {
+        public override Color Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+            Color.FromArgb(reader.GetInt32());
+
+        public override void Write(Utf8JsonWriter writer, Color value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value.ToArgb());
     }
 }

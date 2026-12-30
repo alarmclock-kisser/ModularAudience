@@ -47,6 +47,7 @@
 			this.numericUpDown_hue = new NumericUpDown();
 			this.checkBox_hue = new CheckBox();
 			this.checkBox_applyToAll = new CheckBox();
+			this.checkBox_remember = new CheckBox();
 			((System.ComponentModel.ISupportInitialize) this.numericUpDown_timeMarkers).BeginInit();
 			((System.ComponentModel.ISupportInitialize) this.numericUpDown_caretWidth).BeginInit();
 			((System.ComponentModel.ISupportInitialize) this.numericUpDown_frameRate).BeginInit();
@@ -257,6 +258,17 @@
 			this.checkBox_applyToAll.Text = "Apply to all";
 			this.checkBox_applyToAll.UseVisualStyleBackColor = true;
 			this.checkBox_applyToAll.CheckedChanged += this.checkBox_applyToAll_CheckedChanged;
+			// 
+			// checkBox_remember
+			// 
+			this.checkBox_remember.AutoSize = true;
+			this.checkBox_remember.Location = new Point(230, 150);
+			this.checkBox_remember.Name = "checkBox_remember";
+			this.checkBox_remember.Size = new Size(85, 19);
+			this.checkBox_remember.TabIndex = 51;
+			this.checkBox_remember.Text = "Remember";
+			this.checkBox_remember.UseVisualStyleBackColor = true;
+			this.checkBox_remember.CheckedChanged += this.checkBox_remember_CheckedChanged;
 			//
 			// TrackViewSettings
 			// 
@@ -267,6 +279,7 @@
 			this.Controls.Add(this.numericUpDown_hue);
 			this.Controls.Add(this.checkBox_hue);
 			this.Controls.Add(this.checkBox_applyToAll);
+			this.Controls.Add(this.checkBox_remember);
 			this.Controls.Add(this.button_colorSelection);
 			this.Controls.Add(this.button_colorCaret);
 			this.Controls.Add(this.label_info_colors);
@@ -317,5 +330,6 @@
         private NumericUpDown numericUpDown_hue;
         private CheckBox checkBox_hue;
         private CheckBox checkBox_applyToAll;
+        private CheckBox checkBox_remember;
     }
 }
