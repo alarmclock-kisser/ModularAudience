@@ -781,8 +781,31 @@ namespace ModularAudience.Audio.Processors_V1
                 return;
             }
 
-            // primary interval: either provided or modal of intervals
-            int modal = intervals.OrderBy(x => x).GroupBy(x => x).OrderByDescending(g => g.Count()).First().Key;
+            // primary interval: either provided or modal of intervals.
+            // Single-pass histogram instead of OrderBy+GroupBy+OrderByDescending:
+            // same result (smallest key among the most frequent), O(n) and no intermediate allocations.
+            int modal;
+            if (primaryInterval > 0)
+            {
+                modal = primaryInterval;
+            }
+            else
+            {
+                var counts = new Dictionary<int, int>();
+                int bestCount = 0;
+                modal = intervals[0];
+                foreach (int x in intervals)
+                {
+                    int c = counts.TryGetValue(x, out int v) ? v + 1 : 1;
+                    counts[x] = c;
+                    if (c > bestCount || (c == bestCount && x < modal))
+                    {
+                        bestCount = c;
+                        modal = x;
+                    }
+                }
+            }
+
             int interval = primaryInterval > 0 ? primaryInterval : modal;
 
             // round interval to nearest granularity samples for stability

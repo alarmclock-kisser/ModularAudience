@@ -392,10 +392,14 @@ namespace ModularAudience.Audio.Processors_V1
             Stopwatch sw = Stopwatch.StartNew();
 
             // Iteratively process chunks in groups of iterationSize
-            for (int i = 0; i < chunks.Count; i += iterationSize)
+            // Materialize once so each iteration can slice via GetRange instead of
+            // allocating a Skip/Take enumerator chain plus an array per iteration.
+            var chunkList = chunks as List<float[]> ?? chunks.ToList();
+
+            for (int i = 0; i < chunkList.Count; i += iterationSize)
             {
-                var currentChunks = chunks.Skip(i).Take(iterationSize).ToArray();
-                if (!currentChunks.Any())
+                var currentChunks = chunkList.GetRange(i, Math.Min(iterationSize, chunkList.Count - i));
+                if (currentChunks.Count == 0)
                 {
                     continue;
                 }
@@ -433,7 +437,7 @@ namespace ModularAudience.Audio.Processors_V1
                 sw.Restart();
 
                 await obj.AggregateStretchedChunksAsync(ifftChunks.ToList(), obj.StretchFactor, maxWorkers.Value);
-                tracker?.ReportWork(currentChunks.Length);
+                tracker?.ReportWork(currentChunks.Count);
                 if (obj.Data.LongLength <= 0)
                 {
                     return obj;
