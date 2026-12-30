@@ -172,7 +172,9 @@ public sealed class CoOpSessionTests
         CoOpRemoteCollection remote = await added.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await TestAudio.WaitUntilAsync(() => remote.Collection[original.Id] != null);
         CollectionAssert.AreEqual(original.Data, remote.Collection[original.Id]!.Data);
-        Assert.HasCount(0, Directory.GetFiles(scope.Root, "*", SearchOption.AllDirectories));
+        // Only sample files matter here: the hermetic host certificate
+        // (host-certificate.pfx) lives in the same test root by design.
+        Assert.HasCount(0, Directory.GetFiles(scope.Root, "*.wav", SearchOption.AllDirectories));
 
         original.Name = "RAM sample updated";
         original.Data = [0.1f, 0.2f, 0.3f];
@@ -185,14 +187,15 @@ public sealed class CoOpSessionTests
 
         collection.Audios.Remove(original);
         await TestAudio.WaitUntilAsync(() => remote.IsDeleted(original.Id));
-        Assert.HasCount(0, Directory.GetFiles(scope.Root, "*", SearchOption.AllDirectories));
+        Assert.HasCount(0, Directory.GetFiles(scope.Root, "*.wav", SearchOption.AllDirectories));
         Assert.IsFalse(File.Exists(original.FilePath));
 
         string? exported = await remote.Collection.Exporter.ExportWavAsync(remote.Collection[original.Id]!, 16, writeBpmTag: false);
 
         Assert.IsNotNull(exported);
         Assert.IsTrue(File.Exists(exported));
-        Assert.HasCount(1, Directory.GetFiles(scope.Root, "*", SearchOption.AllDirectories));
+        // Exactly one sample file on disk: the explicit export (the certificate is not a sample).
+        Assert.HasCount(1, Directory.GetFiles(scope.Root, "*.wav", SearchOption.AllDirectories));
         Assert.IsFalse(File.Exists(original.FilePath));
     }
 

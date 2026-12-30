@@ -34,7 +34,14 @@ public sealed class InstrumentSampleSynthTests
     [TestMethod]
     public void EveryFamilyAndVoiceProducesDistinctFiniteAudibleSamples()
     {
-        foreach (var family in Enum.GetValues<SynthFamily>().Where(f => f != SynthFamily.DrumSet))
+        // Custom-family voices come from the user's live instrument store
+        // (CustomInstrumentStore.Shared under %appdata%), so their contents are
+        // machine-dependent: an empty store yields a placeholder that cannot load,
+        // and saved instruments contain arbitrary user DSP code whose audibility
+        // cannot be asserted deterministically. They belong to their own tests,
+        // not to this fixed-catalog sweep.
+        foreach (var family in Enum.GetValues<SynthFamily>()
+                     .Where(f => f != SynthFamily.DrumSet && f != SynthFamily.Custom))
         {
             var hashes = new HashSet<string>();
             for (int i = 0; i < InstrumentSynthCatalog.Voices(family).Count; i++)

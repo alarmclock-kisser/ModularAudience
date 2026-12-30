@@ -306,6 +306,12 @@ public sealed class AudioCollectionPlaylistTests
         float[] originalContent = source.Data.ToArray();
         WindowMain shell = (WindowMain)RuntimeHelpers.GetUninitializedObject(typeof(WindowMain));
         GC.SuppressFinalize(shell);
+        // GetUninitializedObject skips field initializers, so seed the DJ override
+        // dictionary that PreprocessPlaylistAudioAsync consults via TryGetDjStretchOverride;
+        // without it the lookup throws a NullReferenceException before any stretching happens.
+        Type djOverrideDictionary = typeof(Dictionary<,>).MakeGenericType(
+            typeof(string), typeof(WindowMain).GetNestedType("DjStretchOverride", BindingFlags.NonPublic)!);
+        SetField(shell, "_djStretchOverrides", Activator.CreateInstance(djOverrideDictionary)!);
         SetField(shell, "_playlistStretchSettings", new PlaylistStretchSettings(125, 0.8f, 1024, 0.5f,
             1, useV2, false, false, true, false, false));
         engine.BeforeAudioTrackPlay = (audio, ct) => (Task<AudioObj?>)typeof(WindowMain)
