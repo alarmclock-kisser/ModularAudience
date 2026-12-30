@@ -82,6 +82,15 @@ jobs:
       with:
         dotnet-version: 10.0.x
 
+    # 96 DPI + Segoe UI 9pt: the layout tests assert fixed pixel sizes and must
+    # see the same font metrics as the development machines.
+    - name: Normalize runner font metrics for deterministic layout tests
+      run: |
+        New-Item -Path "HKCU:\Control Panel\Desktop" -Force | Out-Null
+        Set-ItemProperty -Path "HKCU:\Control Panel\Desktop" -Name LogPixels -Value 96
+        Set-ItemProperty -Path "HKCU:\Control Panel\Desktop\WindowMetrics" -Name AppliedDPI -Value 96
+        New-ItemProperty -Path "HKCU:\Software\Microsoft\Avalon.Graphics" -Name DISABLEHIGHDPIAWARE -Value 1 -PropertyType DWord -Force
+
     - name: Run Audio test suite
       if: needs.test_changes.outputs.audio == 'true'
       run: dotnet test ModularAudience.Audio.Tests/ModularAudience.Audio.Tests.csproj -c Release --nologo
