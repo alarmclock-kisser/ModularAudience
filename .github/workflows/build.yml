@@ -18,10 +18,7 @@ permissions:
 jobs:
   tests:
     runs-on: windows-latest
-    # Non-blocking for now: 3 known failures in Audio.Tests (PlaylistEngine RAM
-    # preparation NullReference x2, InstrumentSampleSynth "Custom Instrument"
-    # audibility assert). Flip continue-on-error to false once they are fixed.
-    continue-on-error: true
+    # Blocking gate: all suites must pass before a release is built.
     steps:
     - uses: actions/checkout@v4
 
